@@ -13,6 +13,7 @@ from dataclasses import dataclass, asdict, field
 from typing import Callable, Optional
 from pathlib import Path
 from datetime import datetime
+from core import safe_json
 from core.i18n import tr as _tr
 
 
@@ -120,11 +121,36 @@ class TuneProfile:
 
     @staticmethod
     def from_dict(d: dict) -> "TuneProfile":
+        """Only the fields above, each in its own type: a profile file that was edited by hand or
+        imported with "core_offset_mhz": "abc" (or a key named like a method) broke the profile
+        list and every apply. A value that doesn't fit keeps the default."""
         p = TuneProfile()
-        for k, v in d.items():
-            if hasattr(p, k):
-                setattr(p, k, v)
+        for k, v in (d or {}).items():
+            if k not in TuneProfile.__dataclass_fields__:
+                continue
+            want = getattr(p, k)
+            if k == "curve_points":
+                v = [[int(x[0]), int(x[1])] for x in v
+                     if isinstance(x, (list, tuple)) and len(x) == 2
+                     and all(isinstance(n, (int, float)) and abs(n) < 1e6 for n in x)
+                     ] if isinstance(v, (list, tuple)) else []
+            elif isinstance(want, bool):
+                v = bool(v)
+            elif isinstance(want, int):
+                try:
+                    v = int(float(v))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+            elif isinstance(want, str):
+                v = v if isinstance(v, str) else "" if v is None else str(v)
+            elif not isinstance(v, type(want)):            # list / dict
+                continue
+            setattr(p, k, v)
         return p
+
+
+class ProfileSaveError(OSError):
+    """The profile file could not be written (disk full, held by another program)."""
 
 
 # ── Profile manager ──────────────────────────────────────────────────────────
@@ -151,12 +177,21 @@ class ProfileManager:
         return "".join(c if c.isalnum() or c in "-_ " else "_" for c in name)
 
     def save(self, profile: TuneProfile) -> str:
-        from core import safe_json
+        """Raises ProfileSaveError when the file is not on disk afterwards — the result used to be
+        ignored: a rename deleted the old file although the new one was never written."""
         safe = self._safe_name(profile.name)
         path = self.dir / f"{safe}.json"
         # atomic: a crash while saving must not leave half a profile (audit 2026-10-23)
-        safe_json.write(path, profile.to_dict(), ensure_ascii=True, backup=False)
+        if not safe_json.write(path, profile.to_dict(), ensure_ascii=True, backup=False):
+            raise ProfileSaveError(_t(
+                f"Profil „{profile.name}“ konnte nicht gespeichert werden (Datenträger voll oder die Datei ist "
+                f"gerade gesperrt): {path}",
+                f"Profile '{profile.name}' could not be saved (disk full, or the file is locked right now): {path}"))
         return str(path)
+
+    def exists(self, name: str) -> bool:
+        """A saved profile would be overwritten by this name (also 'A.B' / 'A_B': the same file)."""
+        return self._read(name) is not None
 
     @staticmethod
     def _is_profile(d) -> bool:
@@ -178,11 +213,7 @@ class ProfileManager:
             return {}
 
     def _write_aliases(self, d: dict):
-        try:
-            (self.dir / self.ALIASES).write_text(json.dumps(d, indent=1, ensure_ascii=False),
-                                                 encoding="utf-8")
-        except OSError:
-            pass
+        safe_json.write(self.dir / self.ALIASES, d, indent=1, backup=False)
 
     def _read(self, name: str) -> Optional[TuneProfile]:
         path = self.dir / f"{self._safe_name(name)}.json"
@@ -235,11 +266,18 @@ class ProfileManager:
             return False, _t(f"„{new}“ gibt es schon", f"'{new}' already exists")
         p.name = new
         try:
-            self.save(p)
-            if not same_file:
-                (self.dir / f"{self._safe_name(old)}.json").unlink()
+            self.save(p)                         # raises when the new file is not on disk
         except OSError as e:
             return False, str(e)
+        if not same_file:
+            try:
+                (self.dir / f"{self._safe_name(old)}.json").unlink()
+            except OSError as e:                 # still held: not renamed — no second copy left behind
+                try:
+                    (self.dir / f"{self._safe_name(new)}.json").unlink()
+                except OSError:
+                    pass
+                return False, str(e)
         aliases = {k: (new if v == old else v) for k, v in self._aliases().items() if k != new}
         if not same_file:
             aliases[old] = new

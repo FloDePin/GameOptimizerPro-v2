@@ -77,7 +77,7 @@ texts = " ".join([p.desc for p in TP.BUILTIN_PRESETS] + list(PRESET_DESC_EN.valu
 check("Cortana" not in texts and "Teams" not in texts, "preset texts no longer promise Cortana / Teams")
 check(set(GONE) <= set(RETIRED_TWEAKS) and all(de and en for de, en, _c in RETIRED_TWEAKS.values())
       and RETIRED_TWEAKS["remove_cortana"][2] == "", "retired list: names in both languages, nothing to undo for an app")
-check(len(ALL_TWEAKS) == 111 and len(ids) == 111, f"111 tweaks (round 45: +14, -2; round 47: -6; round 49: -1), ids unique ({len(ALL_TWEAKS)})")
+check(len(ALL_TWEAKS) == 109 and len(ids) == 109, f"109 tweaks (round 45: +14, -2; round 47: -6; round 49: -1; round 50: -2), ids unique ({len(ALL_TWEAKS)})")
 
 if os.name == "nt":
     chat = RETIRED_TWEAKS["w11_remove_chat_icon"][2]
@@ -293,7 +293,7 @@ deps.SETUP_LOG = Path(TMP) / "setup.log"
 msgs = []
 deps._message = lambda text, error=True: msgs.append(text)
 try:
-    deps.missing = lambda path=None: ["fakepkg>=1"]
+    deps.missing = lambda path=None, absent_only=False: ["fakepkg>=1"]
     deps.pip_install = lambda specs, on_line=None, python=None: (False, "ERROR: getaddrinfo failed")
     import io  # noqa: E402
     import contextlib  # noqa: E402
@@ -319,7 +319,7 @@ try:
             time.sleep(0.25)
         state["installed"] = True
         return True, "Successfully installed fakepkg"
-    deps.missing = lambda path=None: [] if state["installed"] else ["fakepkg>=1"]
+    deps.missing = lambda path=None, absent_only=False: [] if state["installed"] else ["fakepkg>=1"]
     deps.pip_install = fake_pip
     msgs.clear()
     t0 = time.time()

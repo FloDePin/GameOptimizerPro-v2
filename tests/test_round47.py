@@ -337,7 +337,7 @@ check("disable_bg_throttle" in TP._HARD_EXTRA and "disable_bg_throttle" not in T
 RETIRED = ("nvme_queue_depth", "tcp_optimize", "disable_qos_limit", "amd_shader_cache", "amd_antilag",
            "start_menu_previous_layout")
 check(all(T.get_by_id(r) is None and r in T.RETIRED_TWEAKS and r not in VERIFY_MAP and r not in TWEAK_DESC_EN
-          and r not in in_any for r in RETIRED) and len(T.ALL_TWEAKS) == 111,
+          and r not in in_any for r in RETIRED) and len(T.ALL_TWEAKS) == 109,
       "six tweaks without documented effect retired (no tweak, check, text or preset) — 111 left after round 49")
 check(all("-eq" in T.RETIRED_TWEAKS[r][2] for r in ("nvme_queue_depth", "disable_qos_limit", "amd_shader_cache",
                                                   "amd_antilag", "start_menu_previous_layout")),

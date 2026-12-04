@@ -60,7 +60,6 @@ Alles, was die App macht, im Detail. Zitierte Ergebnisse aus Live-Läufen stamme
 ### 🔊 Audio-Optimierung
 - **Low-Latency-Audio-Tweaks** für Gaming — Audio-Verbesserungen deaktivieren, exklusive Audio-Sperre aufheben. Windows 11 (26H2) sperrt diese Geräte-Einstellungen in der Registry sogar für Administratoren — beide Tweaks gehen deshalb über die **Windows-Audio-API** (IPolicyConfig, wie die Sound-Systemsteuerung) und lesen den Wert danach zurück
 - **System-Sound-Optimierung** — Nahimic-Dienst deaktivieren, Windows-Soundschema deaktivieren
-- **Audio-CPU-Priorität** — MMCSS Pro-Audio-Priorität maximieren für verzerrungsfreies Audio unter Last
 - **Audio-Ducking-Kontrolle** — verhindert, dass Discord/Musik von Spielen stummgeschaltet wird
 - **Entfernung der Windows-Audioverbesserungen** — reduziert Audio-Latenz und CPU-Last
 - Alle Audio-Tweaks sind direkt in den **Windows Optimizer** integriert, per Klick an/aus
@@ -75,17 +74,18 @@ Alles, was die App macht, im Detail. Zitierte Ergebnisse aus Live-Läufen stamme
 ### 🧹 System Cleaner & Sicherheit
 - Immer: Temp-/Dump-Ordner (`%TEMP%`, `Windows\Temp`, `CrashDumps`) — nur Dateien, die älter als 24 Stunden sind, damit laufende Programme ihre frischen Temp-Dateien behalten
 - **Deep Clean (freiwillig, jedes Ziel einzeln):** Browser-*Caches* (Chrome, Edge, Firefox), Windows-Update-Downloadcache, Miniaturansichten, Prefetch, System-Logs & Fehlerberichte und der Papierkorb (mit Extra-Rückfrage)
-- Fasst **nie** Dokumente oder Browserprofile an (Passwörter, Verlauf, Lesezeichen, Cookies); überspringt Dateien in Benutzung und zählt nur, was wirklich gelöscht wurde
+- Fasst **nie** Dokumente oder Browserprofile an (Passwörter, Verlauf, Lesezeichen, Cookies); folgt nie einer Verknüpfung (Junction, Symlink) aus dem Ordner hinaus; überspringt Dateien in Benutzung und zählt nur, was wirklich gelöscht wurde
 - Erst scannen (zeigt freigebbaren Speicher je Gruppe), dann per Klick bereinigen
 - **Wiederherstellungspunkt erstellen** — Ein-Klick-Sicherheitsnetz vor dem Anwenden von Tweaks
 - **Registry-Backup** — exportiert alle Registry-Zweige, die die Tweaks anfassen können, als `.reg`-Dateien (zum Zurückspielen genügt ein Doppelklick). Läuft **automatisch vor jedem „Apply Selected", Preset, „Revert All" und „Abweichungen beheben"** sowie auf Knopfdruck; behält die 10 neuesten Backups und löscht ältere automatisch, damit die Platte nicht vollläuft
 - **Der eigene Zustand der App ist absturzsicher:** Einstellungen, die angewendeten Tweaks (darauf baut *Zurücksetzen* auf), die geänderten Dienste, Profile und die Listen des Wächters werden atomar mit letzter guter Kopie (`.bak`) geschrieben; eine Datei, die kurz nicht lesbar ist (Virenscanner beim Start), wird nie überschrieben, eine kaputte aus der Kopie wiederhergestellt. Unerwartete Fehler landen in `logs/app_errors.log` (die App hat keine Konsole). Die Stresslasten der App (Worker, FurMark eines Tunes / Härtetests) laufen in einem Windows-Job: Sie enden mit der App, auch nach einem Absturz
 
 ### 🛠 Windows Optimizer
-- **111 Tweaks** in den Kategorien Windows, Gaming, Network, Audio (inkl. AMD-GPU-Tweaks) — jeder gegen Windows 11 26H2 geprüft (der Wert wird dort noch gelesen) und gegen Microsofts Editions-Tabellen
-- **Kein Placebo:** jeder Wert, den ein Tweak setzt, wird in Windows' eigenen Dateien gesucht (`tools/windows_watch.py --scan`). So gefunden und korrigiert: *NVIDIA Low Latency Mode* (ein Registry-Wert, den der NVIDIA-Treiber gar nicht kennt — der Modus steckt im Treiberprofil) und *MMCSS Audio Priority (Pro Audio)* (änderte nur Werte, die laut Microsoft nicht verwendet werden) sind ausgemustert; MMCSS *GPU/SFIO Priority*, TCP *SackOpts / TcpMaxDupAcks* und ein NVMe-Idle-Wert werden nicht mehr gesetzt; *SystemResponsiveness* ist 10 (Microsoft: Werte unter 10 gelten als Standard 20); *Remove Bloatware* lässt Medienwiedergabe und „Hilfe anfordern“ in Ruhe — und Apps, die man selbst installiert (Spotify, Netflix …). Ebenfalls ausgemustert, weil ohne belegte Wirkung: *TCP optimieren*, die QoS-Bandbreitenreserve, NVMe-Queue-Tiefe, das vorherige Startmenü-Layout, AMD-Shader-Cache und Anti-Lag; dazu *Block Telemetry Hosts* (keiner seiner Namen ist ein Diagnose-Endpunkt von Windows 11, und Microsoft Defender meldet solche hosts-Einträge und setzt die ganze Datei zurück — der dokumentierte Weg bleibt die Richtlinie für Diagnosedaten). Was ein ausgemusterter Tweak hinterlassen hat, wird eigens aufgeräumt: der Start-Dialog bietet es an, und *Reste aufräumen* auf der Optimizer-Seite entfernt nur die Werte, die er gesetzt hat
-- **Zurücksetzen stellt her, was vorher war:** die eigenen Werte jedes Energieplans (Netz und Akku), HAGS, die Svchost-Schwelle und Hintergrund-Apps wie vorher; DNS-Anbieter werden für IPv4 und IPv6 an den physischen Adaptern gesetzt; schon aktive Tweaks bleiben unangetastet; App-Entfernungen fragen nach, wenn kein Wiederherstellungspunkt angelegt werden konnte
-- **Schnelle Live-Prüfung:** alle 110 Prüfungen in deutlich unter einer Sekunde — einfache Registry-Werte direkt aus der Registry, der Rest in ein paar PowerShell-Prozessen nebeneinander, geplante Aufgaben über die Schnittstelle der Aufgabenplanung und Netzwerk-Einstellungen direkt aus CIM (kein langsames Laden von Modulen)
+- **109 Tweaks** in den Kategorien Windows, Gaming, Network, Audio (inkl. AMD-GPU-Tweaks) — jeder gegen Windows 11 26H2 geprüft (der Wert wird dort noch gelesen) und gegen Microsofts Editions-Tabellen
+- **Kein Placebo:** jeder Wert, den ein Tweak setzt, wird in Windows' eigenen Dateien gesucht (`tools/windows_watch.py --scan`). So gefunden und korrigiert: *NVIDIA Low Latency Mode* (ein Registry-Wert, den der NVIDIA-Treiber gar nicht kennt — der Modus steckt im Treiberprofil) und *MMCSS Audio Priority (Pro Audio)* (änderte nur Werte, die laut Microsoft nicht verwendet werden) sind ausgemustert; MMCSS *GPU/SFIO Priority*, TCP *SackOpts / TcpMaxDupAcks* und ein NVMe-Idle-Wert werden nicht mehr gesetzt; *SystemResponsiveness* ist 10 (Microsoft: Werte unter 10 gelten als Standard 20); *Remove Bloatware* lässt Medienwiedergabe und „Hilfe anfordern“ in Ruhe — und Apps, die man selbst installiert (Spotify, Netflix …). Ebenfalls ausgemustert, weil ohne belegte Wirkung: *TCP optimieren*, die QoS-Bandbreitenreserve, NVMe-Queue-Tiefe, das vorherige Startmenü-Layout, AMD-Shader-Cache und Anti-Lag; dazu *Block Telemetry Hosts* (keiner seiner Namen ist ein Diagnose-Endpunkt von Windows 11, und Microsoft Defender meldet solche hosts-Einträge und setzt die ganze Datei zurück — der dokumentierte Weg bleibt die Richtlinie für Diagnosedaten); *Disable HPET* (fasste den HPET nie an, sondern setzte zwei Boot-Timer-Optionen, die Microsoft nur zur Fehlersuche vorsieht) und *CPU Priority for Games* (seine Zahl bedeutete lange, feste Zeitscheiben; der gemeinte Wert ist das, was Windows ohnehin macht). Was ein ausgemusterter Tweak hinterlassen hat, wird eigens aufgeräumt: der Start-Dialog bietet es an, und *Reste aufräumen* auf der Optimizer-Seite entfernt nur die Werte, die er gesetzt hat
+- **Zurücksetzen stellt her, was vorher war:** jeder Registry-Wert, jeder Dienst-Starttyp und der Energieplan werden vor dem ersten Anwenden notiert und beim Zurücksetzen wiederhergestellt, und ein Zurücksetzen deckt alles ab, was der Tweak geschrieben hat; Grafikkarten-Interrupts und LSO werden je Gerät notiert; die eigenen Werte jedes Energieplans (Netz und Akku), HAGS, die Svchost-Schwelle und Hintergrund-Apps wie vorher; DNS-Anbieter werden für IPv4 und IPv6 an den physischen Adaptern gesetzt; schon aktive Tweaks bleiben unangetastet; App-Entfernungen fragen nach, wenn kein Wiederherstellungspunkt angelegt werden konnte
+- **Nicht für diesen PC:** ein Tweak, der diesem PC schadet, ist mit dem Grund markiert, bleibt aus Presets, *Alle sicheren* und dem Score heraus und fragt beim Anwenden von Hand nach — bei Ryzen-CPUs mit zwei Chiplets (7900X3D, 7950X3D, 9900X, 9950X und ihre X3D-Versionen) die Energiepläne und alles, was die Xbox Game Bar wegnimmt (AMDs Kern-Parken braucht *Ausbalanciert*, Spielmodus und Game Bar), unter 16 GB RAM das Abschalten der Speicherkomprimierung
+- **Schnelle Live-Prüfung:** jede Prüfung in deutlich unter einer Sekunde — einfache Registry-Werte direkt aus der Registry, der Rest in ein paar PowerShell-Prozessen nebeneinander, geplante Aufgaben über die Schnittstelle der Aufgabenplanung und Netzwerk-Einstellungen direkt aus CIM (kein langsames Laden von Modulen)
 - **Deine eigenen Einstellungen kommen zurück:** Datenschutz-Schalter, Start-/Explorer-/Energieoptionen, die du (oder das Windows-Setup) schon gewählt hattest — Anwenden merkt sich jeden vorherigen Wert, Zurücksetzen schreibt genau den zurück statt eines „Windows-Standards“, der schlechter sein kann; die Energieoptionen behalten den Wert jedes einzelnen Plans
 - **Windows' eigene Werbung und Datensammlung:** Tipps & Vorschläge, die Willkommensseite nach Updates, „Gerät fertig einrichten“-Hinweise, vorgeschlagene Inhalte in den Einstellungen, Sperrbildschirm-Tipps (Spotlight-Bilder bleiben), Konto-Hinweise, OneDrive-Werbung im Explorer; Tipp-/Freihand-/Sprachdaten, maßgeschneiderte Erfahrungen, Feedback-Anfragen; Suchhervorhebungen und Cloud-Suche; 12 Telemetrie-Aufgaben (fehlende werden übersprungen)
 - **Updates & Hintergrund (Pro / Enterprise / Education — auf Home ausgeblendet, Home beachtet diese Richtlinien nicht):** keine Treiber über Windows Update (schützt den selbst installierten Grafiktreiber), auf der installierten Windows-Version bleiben (Sicherheitsupdates kommen weiter), Store-Apps nicht im Hintergrund
@@ -117,7 +117,7 @@ Alles, was die App macht, im Detail. Zitierte Ergebnisse aus Live-Läufen stamme
 - **Live-Status nur, wo Windows es wirklich weiß** (grün = gesetzt, rot = noch offen, grau = nicht prüfbar): RAM-Profil (eingestellter Takt gegen die JEDEC-Obergrenze des DDR-Typs), Resizable BAR (BAR1-Fenster aus dem NVIDIA-Treiber), Secure Boot und CSM (UEFI-Zustand). Die alten Schätzungen (ReBAR aus HAGS, XMP aus „> 3200 MHz“, PBO aus dem Maximaltakt) sind raus
 
 ### 🩺 Diagnose
-- **Health Report** — read-only-Übersicht dessen, was Windows in den letzten 30 Tagen schon protokolliert hat: WHEA-Hardwarefehler, Bluescreens, unerwartete Neustarts, GPU-Treiber-Timeouts (TDR), Datenträgerfehler, App-Abstürze — mit Schweregrad und letztem Auftreten; dazu, ob Speicherintegrität und BitLocker an sind (BitLocker an: vor BIOS-Änderungen den Wiederherstellungsschlüssel sichern)
+- **Health Report** — read-only-Übersicht dessen, was Windows in den letzten 30 Tagen schon protokolliert hat: WHEA-Hardwarefehler, Bluescreens, unerwartete Neustarts, GPU-Treiber-Timeouts (TDR), Datenträgerfehler, App-Abstürze — mit Schweregrad und letztem Auftreten; dazu, ob Speicherintegrität und BitLocker an sind (BitLocker an: vor BIOS-Änderungen den Wiederherstellungsschlüssel sichern) und, bei Ryzen-CPUs mit zwei Chiplets, was AMDs Kern-Parken noch fehlt
 - **Remnant-Scan** — read-only-Erkennung von Resten *anderer* Tweak-Tools (WinRing0-/inpout-Treiber, ISLC, TimerResolution-Autostarts, Fremd-Energiepläne, Razer Cortex). Meldet nur — entfernt nichts
 - **Interrupts** — je PCI-Gerät: MSI oder der alte Leitungs-Interrupt (gelesen aus dem, was Windows wirklich zugeteilt hat, nicht nur aus dem Registry-Wert), Zahl der Meldungen, Interrupt-Priorität und Kern-Zuordnung, geteilte Leitungs-Interrupts — mit Hinweis, wo es zählt (eine GPU ohne MSI verweist auf den MSI-Tweak; ein Treiber, der MSI absichtlich abschaltet, bleibt in Ruhe). Nur lesend
 
@@ -138,7 +138,8 @@ Alles, was die App macht, im Detail. Zitierte Ergebnisse aus Live-Läufen stamme
 ### 🔄 Updates von GitHub
 - **Einstellungen → „Beim Start auf Updates prüfen“** (standardmäßig an) und **„Jetzt auf Updates prüfen“**
 - Eine Version erkennt die App an der Build-Nummer in `build.json`. Eine neuere wird im Hintergrund geladen, geprüft und nach kurzer Frage installiert („Jetzt neu starten?“ — „Nein“ installiert beim nächsten Start; nie während eines Tunes): `tools/apply_update.py` wartet, bis die App beendet ist, **sichert jede ersetzte Datei** (`logs/update_backup_<Build>/`), kopiert die neuen Dateien, stellt bei einem Fehler den alten Stand wieder her und startet die App neu. `logs/` und `profiles/` werden nie angefasst
-- Ein Git-Checkout wird per `git pull --ff-only` aktualisiert (nur ohne lokale Änderungen)
+- **Signiert:** `update.sig` enthält die Prüfsumme jeder Datei, signiert mit einem Schlüssel, der nicht auf GitHub liegt. Die App installiert ein Update nur, wenn Signatur, Build-Nummer und jede einzelne Datei passen — geänderte, fehlende oder zusätzliche Dateien lehnt sie ab und sagt es (`core/update_sign.py`)
+- Ein Git-Checkout läuft genauso: laden, Signatur prüfen, dann vorspulen (nur ohne lokale Änderungen)
 
 ### 🌐 Sprachunterstützung
 - **Englisch** (Standard) und **Deutsch** — Umschaltung per `EN/DE`-Button in der Seitenleiste
@@ -181,7 +182,7 @@ GameOptimizerPro/
 │   ├── nvtune_tuner.py       ← Auto-Tuner: Rundum (eigene V/F-Kurve) + Schnell (OC + UV), Speicher; TDR- + Fehlererkennung
 │   ├── curve_tune.py         ← Rundum-Logik: Punktsuche, Sicherheitsabzug, Ziele, Bericht
 │   ├── hardware.py           ← WMI-Hardware-Erkennung
-│   ├── tweaks.py             ← 111-Tweaks-Datenbank (Windows, Gaming, Network, Audio)
+│   ├── tweaks.py             ← 109-Tweaks-Datenbank (Windows, Gaming, Network, Audio)
 │   ├── network_test.py       ← Gateway/DNS-Ping-Latenztest
 │   ├── system_cleaner.py     ← Sicherer Temp-/Junk-Cleaner + freiwilliger Deep Clean
 │   ├── services.py           ← Services-Manager-Logik (merkt sich Original-Starttypen)
@@ -196,6 +197,8 @@ GameOptimizerPro/
 │   ├── tweak_runner.py       ← PowerShell-Executor (versteckt)
 │   ├── tweak_verifier.py     ← Registry-Verifizierung (100% Abdeckung)
 │   ├── tweak_presets.py      ← 10 integrierte Presets
+│   ├── tweak_fit.py          ← Passt ein Tweak zu diesem PC? (Hardware, Edition, Kern-Parken, RAM)
+│   ├── tweak_prior.py        ← Was vor einem Tweak da war, kommt beim Zurücksetzen zurück
 │   ├── tweak_i18n.py         ← Mehrsprachige Tweak-Beschreibungen (EN/DE)
 │   ├── bios_guide.py         ← BIOS-Guide: 16 Plattformen, Menüpfade je Board-Hersteller
 │   ├── bios_detector.py      ← Was Windows weiß (RAM-Profil, ReBAR, Secure Boot, CSM)
@@ -211,7 +214,8 @@ GameOptimizerPro/
 │   ├── remnant_detector.py   ← Erkennung von Tweak-Tool-Resten
 │   ├── crash_recovery.py     ← TDR-Erkennung, Crash-Flag-System
 │   ├── temp_monitor.py       ← GPU-Temperatur-Toast-Benachrichtigungen
-│   ├── updater.py            ← Updates von GitHub (build.json, Download, git pull)
+│   ├── updater.py            ← Updates von GitHub (build.json, Download, git)
+│   ├── update_sign.py        ← Ist ein Update vom Entwickler signiert?
 │   ├── export_import.py      ← .nextune Export/Import
 │   ├── tune_history.py       ← Tune-Log-Parser
 │   ├── startup_loader.py     ← Autostart + Startprofil-Loader
@@ -252,8 +256,11 @@ tests/                        ← Windows-Testbatterie: python tests\run_all_tes
 tools/
     ├── ab_selftest.py        ← Afterburner-Selbsttest (info / dryrun / live / restore)
     ├── apply_update.py       ← Spielt ein geladenes Update ein (Sicherung, Rücknahme, Neustart)
+    ├── sign_update.py        ← Signiert eine Version (Entwickler) und prüft update.sig (CI)
+    ├── technikcheck.py       ← Prüft das Projekt selbst (Backup-Abdeckung, Zurücksetzen, IDs, Sprachen, unsichere Aufrufe)
     └── windows_watch.py      ← Nach einem Windows-Update: welche Tweaks zurückgesetzt sind / nicht mehr wirken (nur lesend)
 build.json                    ← Build-Nummer dieser Version (der Updater vergleicht sie)
+update.sig                    ← Signatur über jede Datei dieser Version
 ```
 
 ---

@@ -12,7 +12,7 @@ from typing import Optional
 
 import customtkinter as ctk
 
-from core                import game_profiles, user_presets
+from core                import game_profiles, tweak_fit, user_presets
 from core.export_import  import ExportImport
 from core.hardware       import HardwareInfo
 from core.i18n           import current_lang
@@ -22,7 +22,7 @@ from core.tweak_runner   import TweakRunner
 from core.tweak_verifier import TweakVerifier, VERIFY_MAP
 from core.tweaks         import ALL_TWEAKS, RETIRED_TWEAKS, Tweak, get_by_id, get_groups
 from ui.components import (Card, CheckBox, LogView, Page, ProgressLine, ResponsiveGrid, Table, WrapLabel,
-                           badge, button, scroll_area, section_title)
+                           badge, button, scroll_area)
 from ui.theme import (ACC, AMBER, APP_BG, BORDER, CARD_BG, CARD_BG2, CYAN, DIM, ERR, F_BB,
                       F_MONO, F_S, F_XS, GREEN, INPUT_BG, MUTED, PURPLE, RED, TEXT, TEXT2,
                       VIOLET, ctk_font, emoji_image, icon_image, mix, named_font, on_color, tr)
@@ -311,7 +311,7 @@ class OptimizerTab(Page):
         # Count only tweaks this hardware can take — otherwise e.g. "Mittel" on
         # an AMD system could never reach n/n because of the NVIDIA-only tweak.
         usable  = [tid for tid in preset.tweak_ids
-                   if get_by_id(tid) and self._is_applicable(get_by_id(tid))]
+                   if get_by_id(tid) and tweak_fit.fits(get_by_id(tid), self.hw)]
         n       = len(usable)
         already = sum(1 for tid in usable if self._is_active(tid))
         s_col   = GREEN if n and already == n else AMBER if already > 0 else DIM
@@ -339,10 +339,11 @@ class OptimizerTab(Page):
         tweaks   = [get_by_id(tid) for tid in resolve_selection(
                         [tid for tid in preset.tweak_ids if get_by_id(tid)], self.runner._applied)]
         skipped  = [t for t in tweaks if not self._is_applicable(t)]
+        unfit    = [t for t in tweaks if t not in skipped and self._conflict(t)]
         # what is already active on the system is left alone — also when it was set outside the
         # app: applying it again would make it the app's, and "Revert all" would switch it off
         to_apply = [t for t in tweaks
-                    if self._is_applicable(t) and not self._is_active(t.id)]
+                    if t not in skipped and t not in unfit and not self._is_active(t.id)]
         if not to_apply:
             messagebox.showinfo("Preset", tr(f"'{preset_name(preset, current_lang())}' ist bereits vollständig aktiv.", f"'{preset_name(preset, current_lang())}' is already fully active."))
             return
@@ -351,6 +352,8 @@ class OptimizerTab(Page):
         if skipped:
             msg += (tr(f"\n\n{len(skipped)} Tweak(s) passen nicht zu deiner Hardware und "
                     f"werden übersprungen ({', '.join(tweak_name(t, current_lang()) for t in skipped)}).", f"\n\n{len(skipped)} tweak(s) don't fit your hardware and are skipped ({', '.join(tweak_name(t, current_lang()) for t in skipped)})."))
+        if unfit:
+            msg += tr("\n\nBleibt auf diesem PC weg:", "\n\nLeft out on this PC:") + self._conflict_note(unfit)
         if needs_rb: msg += tr("\n\n⚠ Einige benötigen einen Neustart.", "\n\n⚠ Some need a restart.")
         msg += self._removal_note(to_apply)
         if not messagebox.askyesno(tr("Preset anwenden", "Apply preset"), msg): return
@@ -372,6 +375,8 @@ class OptimizerTab(Page):
             t = get_by_id(tid)
             if t and not self._is_applicable(t):
                 state = "— n/a  "          # passt nicht zu dieser Hardware
+            elif t and self._conflict(t) and not self._is_active(tid):
+                state = tr("— weggelassen", "— left out")
             else:
                 state = tr("✓ aktiv", "✓ active") if self._is_active(tid) else tr("○ inaktiv", "○ inactive")
             lines.append(f"  {state}  {tweak_name(t, current_lang()) if t else tid}")
@@ -461,7 +466,7 @@ class OptimizerTab(Page):
             return
         self._user_presets = user_presets.merge(self._user_presets, [TweakPreset(
             id=pid, name=name, icon="⭐",
-            desc=f"Eigenes Preset: {len(applied_ids)} aktive Tweaks",
+            desc=tr(f"Eigenes Preset: {len(applied_ids)} aktive Tweaks", f"Own preset: {len(applied_ids)} active tweaks"),
             tweak_ids=applied_ids, color=ACC3, builtin=False)])
         self._save_user_presets()
         self._refresh_presets()
@@ -629,21 +634,19 @@ class OptimizerTab(Page):
         self._pack_rows(key, visible)
 
     def _is_applicable(self, tweak: Tweak) -> bool:
-        """Hardware filter used EVERYWHERE a tweak can be applied (list, presets,
-        import). The list used to filter inline while presets didn't — so the
-        'Mittel' / 'Hart' / 'All Safe' presets applied NVIDIA- and AMD-only
-        tweaks on the wrong hardware."""
-        if tweak.requires_nvidia and not self.hw.is_nvidia:
-            return False
-        if tweak.requires_amd and not self.hw.is_amd_gpu:
-            return False
-        if getattr(tweak, "requires_nvme", False) and not self.hw.has_nvme:
-            return False
-        if getattr(tweak, "requires_win11", False) and getattr(self.hw, "is_win10", False):
-            return False                # v1: greyed out on Windows 10
-        if getattr(tweak, "requires_pro", False) and getattr(self.hw, "is_home", False):
-            return False                # a Pro/Enterprise/Education policy: Home ignores it
-        return True
+        """Hardware filter used EVERYWHERE a tweak can be applied (list, presets, import)."""
+        return tweak_fit.applicable(tweak, self.hw)
+
+    def _conflict(self, tweak: Tweak) -> str:
+        """Why this PC is better off without it ('' = fine), see core/tweak_fit.py."""
+        return tweak_fit.conflict(tweak.id, self.hw)
+
+    def _conflict_note(self, tweaks) -> str:
+        """The tweaks grouped by their reason, for the questions before applying."""
+        by_reason: dict = {}
+        for t in tweaks:
+            by_reason.setdefault(self._conflict(t), []).append(tweak_name(t, current_lang()))
+        return "".join(f"\n• {', '.join(names)}\n  {reason}" for reason, names in by_reason.items())
 
     def _build_tweak_row(self, parent, tweak: Tweak, color: str = ACC):
         is_applied = self.runner.is_applied(tweak.id)
@@ -675,7 +678,12 @@ class OptimizerTab(Page):
         self._name_labels[tweak.id] = name_lbl
         desc = WrapLabel(txt_f, text=tweak_desc(tweak, _lang), font=F_S, fg=DIM, bg=bg, cursor="hand2")
         desc.pack(fill="x")
-        for w in (txt_f, name_lbl, desc):
+        texts = [txt_f, name_lbl, desc]
+        why_not = self._conflict(tweak)
+        if why_not:
+            texts.append(WrapLabel(txt_f, text="⚠ " + why_not, font=F_S, fg=AMBER, bg=bg, cursor="hand2"))
+            texts[-1].pack(fill="x")
+        for w in texts:
             w.bind("<Button-1>", toggle)
 
         # Right badges — packed BEFORE the text so a long description can't squeeze them out
@@ -685,6 +693,8 @@ class OptimizerTab(Page):
         de, en = RISK_TEXT.get(tweak.risk, (tweak.risk, tweak.risk))
         risk_col = {"safe": MUTED, "moderate": AMBER, "advanced": ERR}.get(tweak.risk, DIM)
         badge(badge_f, tr(de, en), risk_col if tweak.risk != "safe" else TEXT2, bg).pack(anchor="e", pady=1)
+        if why_not:
+            badge(badge_f, tr("⚠ nicht für diesen PC", "⚠ not for this PC"), AMBER, bg).pack(anchor="e", pady=1)
         if tweak.requires_reboot:
             badge(badge_f, tr("⚠ Neustart", "⚠ reboot"), AMBER, bg).pack(anchor="e", pady=1)
         # "einmalig" = a one-way action without a revert (removals, clean-ups) —
@@ -1379,7 +1389,8 @@ class OptimizerTab(Page):
         # Everything — but only ONE power plan and ONE DNS provider (it used to
         # tick all of them; applied in a row, the last one silently won).
         from core.tweaks import resolve_selection
-        keep = set(resolve_selection(list(self._vars), self.runner._applied))
+        keep = set(resolve_selection([i for i in self._vars if not tweak_fit.conflict(i, self.hw)],
+                                     self.runner._applied))
         self._bulk = True
         try:
             for tid, v in self._vars.items():
@@ -1389,8 +1400,10 @@ class OptimizerTab(Page):
         left = [get_by_id(t) for t in self._vars if t not in keep]
         if left:
             from core.i18n import current_lang
-            self.log.append(tr("Alle ausgewählt — außer den Alternativen (nur ein Energieplan / ein "
-                            "DNS-Anbieter möglich): ", "All selected — except the alternatives (only one power plan / one DNS provider possible): ") + ", ".join(
+            self.log.append(tr("Alle ausgewählt — außer den Alternativen (nur ein Energieplan / ein DNS-Anbieter "
+                            "möglich) und dem, was nicht zu diesem PC passt: ",
+                            "All selected — except the alternatives (only one power plan / one DNS provider "
+                            "possible) and what doesn't suit this PC: ") + ", ".join(
                                 tweak_name(t, current_lang()) for t in left if t), "dim")
 
     def _batch_busy(self) -> bool:
@@ -1477,6 +1490,9 @@ class OptimizerTab(Page):
                     if self.runner.is_applied(a)]
         if replaced:
             msg += tr("\n\nErsetzt (Entweder-oder): ", "\n\nReplaced (either-or): ") + ", ".join(tweak_name(t, current_lang()) for t in replaced if t)
+        unfit = [t for t in selected if self._conflict(t)]
+        if unfit:
+            msg += tr("\n\n⚠ Für diesen PC nicht empfohlen:", "\n\n⚠ Not recommended on this PC:") + self._conflict_note(unfit)
         if needs_rb: msg += tr("\n\n⚠ Einige benötigen einen Neustart.", "\n\n⚠ Some need a restart.")
         msg += self._removal_note(selected)
         if not messagebox.askyesno(tr("Anwenden", "Apply"), msg): return

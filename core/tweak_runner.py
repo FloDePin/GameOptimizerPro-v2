@@ -3,11 +3,41 @@ GameOptimizerPro Tweak Runner
 Executes PowerShell tweaks as subprocess, tracks state, provides revert.
 """
 
-import subprocess, os, logging, threading
-from datetime import datetime
+import logging, os, re, subprocess, threading
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable, Optional
+from core import tweak_prior
 from core.tweaks import Tweak, get_by_id
+
+
+LOG_DAYS = 30
+
+
+def open_log(log_dir: Path) -> logging.Logger:
+    """logs/tweaks_<day>.log for everything below the logger "gop" (tweaks, start-up). Created with the
+    first line (every start used to leave a file, most of them empty), kept for LOG_DAYS days. Not on
+    the root logger: other packages' messages don't belong in it."""
+    top = logging.getLogger("gop")
+    for h in list(top.handlers):
+        if getattr(h, "_gop_tweak_log", False):
+            top.removeHandler(h)
+            h.close()
+    now = datetime.now()
+    h = logging.FileHandler(log_dir / f"tweaks_{now:%Y%m%d}.log", encoding="utf-8", delay=True)
+    h._gop_tweak_log = True
+    h.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s"))
+    top.addHandler(h)
+    top.setLevel(logging.INFO)
+    top.propagate = False
+    oldest = f"tweaks_{now - timedelta(days=LOG_DAYS):%Y%m%d}.log"
+    for f in log_dir.glob("tweaks_*.log"):
+        if re.fullmatch(r"tweaks_\d{8}\.log", f.name) and f.name < oldest:
+            try:
+                f.unlink()
+            except OSError:
+                pass
+    return logging.getLogger("gop.tweaks")
 
 
 class TweakRunner:
@@ -23,14 +53,10 @@ class TweakRunner:
         self._removed: set = set()           # dropped this session (a late merge must not bring them back)
         self._state_ok = True
         self._applied: dict[str, str] = self._load_state()
+        self._prior = tweak_prior.PriorStore(self._log_dir / "tweak_before.json")
         self.normalized = self._normalize()
 
-        logfile = self._log_dir / f"tweaks_{datetime.now().strftime('%Y%m%d')}.log"
-        logging.basicConfig(
-            filename=str(logfile), level=logging.INFO,
-            format="%(asctime)s [%(levelname)s] %(message)s"
-        )
-        self.logger = logging.getLogger("gop.tweaks")
+        self.logger = open_log(self._log_dir)
 
     def _load_state(self) -> dict:
         """Which tweaks THIS app applied — what "revert" and the live status rely on. Not readable
@@ -49,7 +75,10 @@ class TweakRunner:
     def _drop(self, tweak_id: str) -> bool:
         """No longer applied by this app (under the lock)."""
         self._removed.add(tweak_id)
-        return self._applied.pop(tweak_id, None) is not None
+        if self._applied.pop(tweak_id, None) is None:
+            return False
+        self._prior.forget(tweak_id)
+        return True
 
     def _normalize(self) -> list[str]:
         """Either-or tweaks applied together by older versions (both DNS
@@ -141,10 +170,14 @@ class TweakRunner:
     ) -> tuple[bool, str]:
         """Apply a tweak. Returns (success, output)."""
         cmd = tweak.ps_command.strip()
+        # applied again (after a drift): what was there before the first time still counts
+        before = None if tweak.id in self._applied else tweak_prior.capture(tweak)
         ok, out = self._run_ps(cmd, getattr(tweak, "timeout_s", 60))
         self.logger.info(f"APPLY {tweak.id}: {'OK' if ok else 'FAIL'} | {out[:200]}")
         self.last_superseded = []
         if ok:
+            if before:
+                self._prior.remember(tweak, before)
             from core.tweaks import alternatives_of
             with self._lock:
                 self._removed.discard(tweak.id)
@@ -173,6 +206,10 @@ class TweakRunner:
             return False, msg
         ok, out = self._run_ps(tweak.revert_cmd.strip(), getattr(tweak, "timeout_s", 60))
         self.logger.info(f"REVERT {tweak.id}: {'OK' if ok else 'FAIL'} | {out[:200]}")
+        if ok:
+            # the script wrote Windows' defaults: put back what was there before the tweak
+            for msg in self._prior.restore(tweak.id):
+                self.logger.warning(f"REVERT {tweak.id}: not put back — {msg}")
         if ok and (tweak.id in self._applied or not self._state_ok):
             with self._lock:
                 self._drop(tweak.id)

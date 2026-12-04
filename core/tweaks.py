@@ -58,6 +58,30 @@ def _power_all(sub: str, setting: str, ac: int, dc: int) -> str:
 # driver values into an NVIDIA/Intel adapter key. So each AMD tweak only touches
 # subkeys whose ProviderName is AMD — on hybrid systems just the AMD adapter —
 # and REFUSES (exit 1 → not recorded as applied) when there is no AMD adapter.
+# Interrupts of the graphics cards (round 50: every card, not the first one Windows lists — that can be the
+# one inside the CPU; and the driver's own value stays on revert: deleting it put the card on the old line).
+_MSI_GPUS_PS = ("$gpus=@(Get-CimInstance Win32_VideoController -EA SilentlyContinue | Where-Object { "
+                "\"$($_.PNPDeviceID)\" -like 'PCI\\*' -and \"$($_.Name)\" -notmatch 'Microsoft' }); ")
+_MSI_LOOP_PS = ("$n=0; $bad=@(); foreach($g in $gpus){ $id='enable_msi_mode|'+$g.PNPDeviceID; "
+                "$sub='SYSTEM\\CurrentControlSet\\Enum\\'+$g.PNPDeviceID+'\\Device Parameters\\Interrupt Management\\"
+                "MessageSignaledInterruptProperties'; ")
+_MSI_APPLY = _MSI_GPUS_PS + (
+    "if($gpus.Count -eq 0){ Write-Output '" + _tr("Keine Grafikkarte gefunden", "No graphics card found") + "'; exit 1 }; "
+    "$st=[Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\\GameOptimizerPro\\RegOrig'); ") + _MSI_LOOP_PS + (
+    "try { $k=[Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($sub); $cur=$k.GetValue('MSISupported',$null); "
+    "if($cur -ne 1){ if($null -eq $st.GetValue($id)){ $st.SetValue($id,$(if($null -eq $cur){'*none*'}else{[string]$cur})) }; "
+    "$k.SetValue('MSISupported',1,'DWord'); $n++ }; $k.Close() } catch { $bad+=$g.Name } }; $st.Close(); "
+    "if($bad.Count){ Write-Output ('" + _tr("Nicht geändert", "Not changed") + ": ' + ($bad -join ', ')); exit 1 }; "
+    "if($n -eq 0){ Write-Output '" + _tr("War schon so eingestellt (Treiber)", "Was already set that way (driver)") + "' }; exit 0")
+_MSI_REVERT = _MSI_GPUS_PS + (
+    "$st=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\\GameOptimizerPro\\RegOrig',$true); ") + _MSI_LOOP_PS + (
+    "$o=$null; if($st){ $o=$st.GetValue($id,$null) }; if($null -eq $o){ continue }; "
+    "try { $k=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($sub,$true); if($k){ "
+    "if($o -eq '*none*'){ $k.DeleteValue('MSISupported',$false) } else { $k.SetValue('MSISupported',[int]$o,'DWord') }; $k.Close() }; "
+    "$st.DeleteValue($id,$false); $n++ } catch { $bad+=$g.Name } }; if($st){ $st.Close() }; "
+    "if($bad.Count){ Write-Output ('" + _tr("Nicht geändert", "Not changed") + ": ' + ($bad -join ', ')); exit 1 }; "
+    "if($n -eq 0){ Write-Output '" + _tr("Der Wert stammt vom Treiber und bleibt", "Set by the driver, it stays") + "' }; exit 0")
+
 _AMD_KEYS_PS = (
     "$c='HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}'; "
     "$amd=@(Get-ChildItem $c -EA SilentlyContinue | Where-Object { "
@@ -145,6 +169,26 @@ def _nic_ps(mode: str, tag: str, keywords) -> str:
 
 XBOX_APPS = ("*Microsoft.XboxApp*", "*Microsoft.XboxGameOverlay*", "*Microsoft.XboxGamingOverlay*",
              "*Microsoft.XboxIdentityProvider*", "*Microsoft.XboxSpeechToTextOverlay*", "*Microsoft.Xbox.TCUI*")
+
+
+# Large Send Offload: which adapter had it (IPv4|IPv6) is kept, revert puts exactly that back (round 50)
+_LSO_APPLY = (
+    "$st=[Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\\GameOptimizerPro\\NicOrig'); "
+    "foreach($a in @(Get-NetAdapter -EA SilentlyContinue | Where-Object { $_.Status -eq 'Up' })){ "
+    "$l=Get-NetAdapterLso -Name $a.Name -EA SilentlyContinue | Select-Object -First 1; if(-not $l){ continue }; "
+    "$id='LSO|'+$a.InterfaceGuid; if($null -eq $st.GetValue($id)){ "
+    "$st.SetValue($id,([string][int][bool]$l.IPv4Enabled+'|'+[string][int][bool]$l.IPv6Enabled)) }; "
+    "Disable-NetAdapterLso -Name $a.Name -EA SilentlyContinue }; $st.Close(); exit 0")
+_LSO_REVERT = (
+    "$st=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\\GameOptimizerPro\\NicOrig',$true); "
+    "$kept=@(); if($st){ $kept=@($st.GetValueNames() | Where-Object { $_ -like 'LSO|*' }) }; "
+    "foreach($a in @(Get-NetAdapter -EA SilentlyContinue)){ $id='LSO|'+$a.InterfaceGuid; "
+    "if($kept -contains $id){ $p=([string]$st.GetValue($id)).Split('|'); "
+    "if($p[0] -eq '1' -and $p[1] -eq '1'){ Enable-NetAdapterLso -Name $a.Name -EA SilentlyContinue } "
+    "elseif($p -contains '1'){ Set-NetAdapterLso -Name $a.Name -IPv4Enabled ($p[0] -eq '1') -IPv6Enabled ($p[1] -eq '1') -EA SilentlyContinue }; "
+    "$st.DeleteValue($id,$false) } "
+    "elseif($kept.Count -eq 0 -and $a.Status -eq 'Up'){ Enable-NetAdapterLso -Name $a.Name -EA SilentlyContinue } }; "  # applied before round 50
+    "if($st){ $st.Close() }; exit 0")
 
 
 def _remove_apps_ps(patterns: list[str]) -> str:
@@ -723,7 +767,9 @@ exit 0
     Tweak(
         id="disable_telemetry",
         name="Disable Telemetry & Data Collection",
-        desc="Deaktiviert alle Windows-Telemetriedienste (DiagTrack, dmwappushservice). Empfohlen für alle Nutzer.",
+        desc="Schaltet die Telemetriedienste ab (DiagTrack, dmwappushservice) und stellt die Diagnosedaten per Richtlinie "
+             "auf die kleinste Stufe. Ehrlich: 'Aus' kennt Windows nur in Enterprise und Education; Home und Pro nehmen "
+             "stattdessen 'erforderliche Diagnosedaten'.",
         category="Windows", group="Privacy",
         ps_command='''
 Stop-Service DiagTrack -Force -ErrorAction SilentlyContinue
@@ -736,7 +782,10 @@ reg add "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataColle
         revert_cmd='''
 Set-Service DiagTrack -StartupType Automatic -ErrorAction SilentlyContinue
 Start-Service DiagTrack -ErrorAction SilentlyContinue
+Set-Service dmwappushservice -StartupType Manual -ErrorAction SilentlyContinue
 reg delete "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection" /v AllowTelemetry /f 2>$null
+reg delete "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection" /v AllowTelemetry /f 2>$null
+exit 0
 ''',
     ),
     Tweak(
@@ -898,23 +947,6 @@ Write-Output "__ULT_ACTIVE__ ($keep), __ULT_NEVER__: $($ult.Count - 1)"
                                        "screen/sleep on mains power: never; copies removed")),
         revert_cmd='powercfg -setactive 381b4222-f694-41f0-9685-ff5bb260df2e',
     ),
-    Tweak(
-        id="disable_hpet",
-        name="Disable HPET",
-        desc="Deaktiviert den High Precision Event Timer. Reduziert System-Latenz, bessere Frame-Zeiten in Spielen.",
-        category="Windows", group="Performance",
-        ps_command='''
-bcdedit /deletevalue useplatformclock 2>$null
-bcdedit /set useplatformtick yes
-bcdedit /set disabledynamictick yes
-''',
-        revert_cmd='''
-bcdedit /deletevalue useplatformclock 2>$null
-bcdedit /deletevalue useplatformtick 2>$null
-bcdedit /deletevalue disabledynamictick 2>$null
-''',
-        requires_reboot=True, risk="moderate",
-    ),
     # The value sets no resolution itself — only a running program can (timeBeginPeriod /
     # NtSetTimerResolution). It brings back the system-wide effect of such requests.
     Tweak(
@@ -944,6 +976,8 @@ reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Manag
 Set-Service SysMain -StartupType Automatic -ErrorAction SilentlyContinue
 Start-Service SysMain -ErrorAction SilentlyContinue
 reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\PrefetchParameters" /v EnablePrefetcher /t REG_DWORD /d 3 /f
+reg delete "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\PrefetchParameters" /v EnableSuperfetch /f 2>$null
+exit 0
 ''',
     ),
     Tweak(
@@ -969,6 +1003,7 @@ Set-Service WSearch -StartupType Disabled -ErrorAction SilentlyContinue
 ''',
         revert_cmd='''
 Set-Service WSearch -StartupType Automatic -ErrorAction SilentlyContinue
+sc.exe config WSearch start= delayed-auto | Out-Null
 Start-Service WSearch -ErrorAction SilentlyContinue
 ''',
     ),
@@ -1097,8 +1132,9 @@ reg add "HKCU\\Software\\Microsoft\\GameBar" /v AllowAutoGameMode /t REG_DWORD /
 reg add "HKCU\\Software\\Microsoft\\GameBar" /v AutoGameModeEnabled /t REG_DWORD /d 1 /f
 ''',
         revert_cmd='''
-reg add "HKCU\\Software\\Microsoft\\GameBar" /v AllowAutoGameMode /t REG_DWORD /d 0 /f
-reg add "HKCU\\Software\\Microsoft\\GameBar" /v AutoGameModeEnabled /t REG_DWORD /d 0 /f
+reg delete "HKCU\\Software\\Microsoft\\GameBar" /v AllowAutoGameMode /f 2>$null
+reg delete "HKCU\\Software\\Microsoft\\GameBar" /v AutoGameModeEnabled /f 2>$null
+exit 0
 ''',
     ),
     Tweak(
@@ -1114,14 +1150,6 @@ reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR" /v AllowGameDVR 
 reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR" /v AppCaptureEnabled /t REG_DWORD /d 1 /f
 reg delete "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR" /v AllowGameDVR /f 2>$null
 ''',
-    ),
-    Tweak(
-        id="cpu_priority_games",
-        name="CPU Priority for Games",
-        desc="Setzt Win32PrioritySeparation auf 26. Windows gibt aktiven Spielen deutlich mehr CPU-Zeit.",
-        category="Gaming", group="In-Game Boosts",
-        ps_command='reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl" /v Win32PrioritySeparation /t REG_DWORD /d 26 /f',
-        revert_cmd='reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl" /v Win32PrioritySeparation /t REG_DWORD /d 2 /f',
     ),
     # MMCSS task "Games" (Microsoft Learn, Multimedia Class Scheduler Service): what counts is the
     # Scheduling Category — High = thread priority 23–26 instead of Medium's 16–22. "GPU Priority" is
@@ -1147,8 +1175,12 @@ exit 0
     Tweak(
         id="disable_fullscreen_opt",
         name="Disable Fullscreen Optimizations",
-        desc="Deaktiviert Windows Fullscreen Optimizations global. Erzwingt echtes Fullscreen für niedrigeren Input-Lag.",
-        category="Gaming", group="In-Game Boosts",
+        desc="Schaltet die Vollbildoptimierungen für alle Spiele ab: DirectX-9- bis -11-Spiele laufen im Vollbild wieder "
+             "im klassischen exklusiven Modus. Ehrlich: Microsoft hat für fast alle Spieler die gleiche Leistung mit und "
+             "ohne gemessen — nur sinnvoll, wenn ein älteres Spiel im Vollbild ruckelt. Nachteile: Alt+Tab dauert "
+             "länger, Einblendungen wie die Game Bar fehlen im Vollbild. Für ein einzelnes Spiel besser über die "
+             "Spiel-Profile.",
+        category="Gaming", group="In-Game Boosts", risk="moderate",
         ps_command='''
 reg add "HKCU\\System\\GameConfigStore" /v GameDVR_FSEBehaviorMode /t REG_DWORD /d 2 /f
 reg add "HKCU\\System\\GameConfigStore" /v GameDVR_HonorUserFSEBehaviorMode /t REG_DWORD /d 1 /f
@@ -1234,22 +1266,13 @@ reg delete "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU" /v 
     Tweak(
         id="enable_msi_mode",
         name="Enable MSI Mode (Interrupts)",
-        desc="Aktiviert Message Signaled Interrupts für die GPU. Reduziert Interrupt-Latenz. Reboot nötig.",
+        desc="Die Grafikkarte meldet sich über Message Signaled Interrupts statt über die alte Interrupt-Leitung, die sich "
+             "mehrere Geräte teilen können. Ehrlich: Bei aktuellen Karten stellt der Treiber das schon selbst so ein (zu "
+             "sehen unter Diagnose → Interrupts). Wirkt nach einem Neustart. Zurücksetzen ändert nur, was der Tweak "
+             "gesetzt hat.",
         category="Gaming", group="GPU & Driver",
-        ps_command='''
-$dev=Get-WmiObject Win32_VideoController|Where-Object{$_.Name -notmatch "Microsoft"}|Select-Object -First 1
-if($dev){
-  $p="HKLM\\SYSTEM\\CurrentControlSet\\Enum\\$($dev.PNPDeviceID)\\Device Parameters\\Interrupt Management\\MessageSignaledInterruptProperties"
-  reg add $p /v MSISupported /t REG_DWORD /d 1 /f
-}
-''',
-        revert_cmd='''
-$dev=Get-WmiObject Win32_VideoController|Where-Object{$_.Name -notmatch "Microsoft"}|Select-Object -First 1
-if($dev){
-  $p="HKLM\\SYSTEM\\CurrentControlSet\\Enum\\$($dev.PNPDeviceID)\\Device Parameters\\Interrupt Management\\MessageSignaledInterruptProperties"
-  reg delete $p /v MSISupported /f 2>$null
-}
-''',
+        ps_command=_MSI_APPLY,
+        revert_cmd=_MSI_REVERT,
         requires_reboot=True,
     ),
     Tweak(
@@ -1294,7 +1317,8 @@ if($cur){
         id="clear_shader_cache",
         name="Clear Shader Cache",
         desc="Leert NVIDIA/AMD Shader-Cache (einmalige Aktion). Nur nach Treiberupdates oder bei "
-             "Grafikfehlern — danach baut jedes Spiel seine Shader neu (die ersten Minuten ruckeln).",
+             "Grafikfehlern — danach baut jedes Spiel seine Shader neu (die ersten Minuten ruckeln). Auch Shader, "
+             "die ein Store schon fertig mitgeliefert hat (Advanced Shader Delivery), können dann fehlen.",
         category="Gaming", group="GPU & Driver",
         ps_command='''
 $paths=@("$env:LOCALAPPDATA\\NVIDIA\\DXCache","$env:LOCALAPPDATA\\NVIDIA\\GLCache",
@@ -1323,7 +1347,9 @@ reg delete "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers" /v TdrDdi
         name="Multiplane Overlay (MPO) deaktivieren",
         desc="Schaltet MPO ab (Registry OverlayTestMode=5). Bekannter Fix gegen Bild-Flackern und "
              "Mikroruckler, v.a. bei NVIDIA + Multi-Monitor. HINWEIS: neuere Treiber haben MPO-Bugs "
-             "großteils behoben — nur aktivieren wenn du solche Flacker-/Ruckel-Probleme hast. Neustart nötig.",
+             "großteils behoben — nur aktivieren, wenn du solche Flacker-/Ruckel-Probleme hast. Der Schalter ist "
+             "von Microsoft nicht dokumentiert, und seit Windows 11 24H2 gehen die Berichte auseinander, ob er "
+             "überall noch wirkt: ändert sich nach dem Neustart nichts, wieder zurücksetzen.",
         category="Gaming", group="GPU & Driver",
         requires_reboot=True,
         ps_command='reg add "HKLM\\SOFTWARE\\Microsoft\\Windows\\Dwm" /v OverlayTestMode /t REG_DWORD /d 5 /f',
@@ -1338,7 +1364,9 @@ reg delete "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers" /v TdrDdi
     Tweak(
         id="disable_nagle",
         name="Disable Nagle's Algorithm (TCPNoDelay)",
-        desc="Deaktiviert Nagle auf allen Netzwerkadaptern. Weniger Latenz in Online-Spielen — spürbarer Ping-Unterschied.",
+        desc="Kleine TCP-Pakete gehen sofort raus und werden sofort bestätigt, statt kurz gesammelt zu werden. Ehrlich: "
+             "Das hilft nur Spielen, die über TCP senden und das nicht schon selbst einstellen; die meisten Online-Spiele "
+             "nutzen UDP, dort ändert sich nichts. Der Ping selbst sinkt nicht.",
         category="Network", group="Latency",
         ps_command='''
 $adapters=Get-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces\\*"
@@ -1358,22 +1386,21 @@ foreach($a in $adapters){
     Tweak(
         id="disable_lso",
         name="Disable Large Send Offload (LSO)",
-        desc="Deaktiviert LSO auf aktiven Adaptern. Hilft bei instabilem Ping in Online-Spielen.",
-        category="Network", group="Latency",
-        ps_command='''
-$adapters=Get-NetAdapter|Where-Object{$_.Status -eq "Up"}
-foreach($a in $adapters){Disable-NetAdapterLso -Name $a.Name -ErrorAction SilentlyContinue}
-''',
-        revert_cmd='''
-$adapters=Get-NetAdapter|Where-Object{$_.Status -eq "Up"}
-foreach($a in $adapters){Enable-NetAdapterLso -Name $a.Name -ErrorAction SilentlyContinue}
-''',
+        desc="Mit LSO zerlegt der Netzwerkadapter große Sendungen selbst in Pakete. Der Tweak lässt das wieder die CPU "
+             "machen. Ehrlich: Das betrifft nur große Uploads und hilft nur bei Adaptern, deren Treiber damit Aussetzer "
+             "hat; sonst kostet es etwas CPU-Zeit. Beim Umschalten ist das Netzwerk kurz weg. Zurücksetzen schaltet LSO "
+             "nur dort ein, wo es vorher an war.",
+        category="Network", group="Latency", risk="moderate",
+        ps_command=_LSO_APPLY,
+        revert_cmd=_LSO_REVERT,
     ),
     Tweak(
         id="disable_network_throttle",
         name="Disable Network Throttling Index",
-        desc="Deaktiviert Netzwerk-Throttling bei hoher CPU-Last. Gibt dem Netzwerk-Stack höchste Priorität. "
-             "Setzt dazu SystemResponsiveness auf 10 (der kleinste Wert, den Windows annimmt).",
+        desc="Solange ein Programm Ton oder Video abspielt, begrenzt Windows die übrigen Netzwerkpakete (Standard: 10 pro "
+             "Millisekunde). Der Tweak hebt diese Grenze auf. Ehrlich: zu merken ist das nur bei sehr vielen Paketen, etwa "
+             "schnellen Downloads neben dem Spiel. Setzt dazu SystemResponsiveness auf 10 (der kleinste Wert, den "
+             "Windows annimmt).",
         category="Network", group="Latency",
         # SystemResponsiveness: Microsoft — "values below 10 and above 100 are clamped to 20" (the
         # default). The 0 written up to round 44 therefore changed nothing; 10 is the lowest that counts.
@@ -1540,7 +1567,8 @@ exit 0
         id="power_balanced",
         name="Power Plan: Balanced",
         desc="Setzt den Energiesparplan auf 'Ausbalanciert' (Windows Standard). Alternative zu 'Höchstleistung' "
-             "und 'Ultimative Leistung' — es kann nur ein Plan aktiv sein. Für AMD-X3D-CPUs die Empfehlung von AMD.",
+             "und 'Ultimative Leistung' — es kann nur ein Plan aktiv sein. Für Ryzen mit zwei Chiplets (7900X3D, "
+             "7950X3D, 9900X, 9950X und deren X3D-Versionen) AMDs Vorgabe, sonst klappt das Kern-Parken nicht.",
         category="Windows", group="Power Plan",
         ps_command='powercfg -setactive 381b4222-f694-41f0-9685-ff5bb260df2e',
     ),
@@ -1677,17 +1705,13 @@ powercfg -setactive $g
     Tweak(
         id="disable_audio_ducking",
         name="Disable Audio Ducking (Communications)",
-        desc="Verhindert dass Windows andere Toene bei Anrufen/Kommunikation leiser macht. "
-             "Oft stoerend beim Gaming mit Discord waehrend andere Sounds gedaempft werden.",
+        desc="Verhindert, dass Windows andere Töne bei Anrufen / Sprachchat leiser macht — sonst werden Spiel "
+             "und Musik gedämpft, sobald jemand spricht.",
         category="Audio", group="Performance",
-        ps_command=(
-            "Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Multimedia\\Audio'"
-            " -Name 'UserDuckingPreference' -Value 3 -Type DWord"
-        ),
-        revert_cmd=(
-            "Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Multimedia\\Audio'"
-            " -Name 'UserDuckingPreference' -Value 0 -Type DWord"
-        ),
+        ps_command='reg add "HKCU\\Software\\Microsoft\\Multimedia\\Audio" /v UserDuckingPreference /t REG_DWORD /d 3 /f',
+        # Windows' default is the missing value (= 1, "reduce by 80 %"); the revert used to write 0, which
+        # means "mute all other sounds"
+        revert_cmd='reg delete "HKCU\\Software\\Microsoft\\Multimedia\\Audio" /v UserDuckingPreference /f 2>$null; exit 0',
         risk="safe",
     ),
 
@@ -1808,8 +1832,8 @@ powercfg -setactive $g
         id="power_cpu_min_100",
         name="CPU Minimum Processor State = 100%",
         desc="Setzt den minimalen CPU-Zustand auf 100% (alle Energiepläne). Die CPU regelt nicht mehr herunter — "
-             "das eliminiert die kurze Verzögerung beim Hochtakten aus dem Idle. Gut für konstante FPS, erhöht "
-             "aber Idle-Verbrauch und Temperatur. Zurücksetzen stellt die Werte jedes Plans von vorher wieder her.",
+             "das spart die kurze Verzögerung beim Hochtakten aus dem Leerlauf, erhöht aber Verbrauch und Temperatur im "
+             "Leerlauf. Ehrlich: In Spielen taktet die CPU ohnehin hoch, dort ist selten etwas zu merken. Zurücksetzen stellt die Werte jedes Plans von vorher wieder her.",
         category="Windows", group="Power Plan",
         # round 47 (found in v1): the revert wrote 5 % everywhere — High performance's own minimum is 100 %
         ps_command=_power_saved_ps("apply", "power_cpu_min_100", _CPU_SUB, _CPU_MIN, 100, 100),
@@ -1834,8 +1858,8 @@ powercfg -setactive $g
     Tweak(
         id="amd_disable_ulps",
         name="AMD: ULPS deaktivieren (Ultra Low Power State)",
-        desc="Nur AMD: Deaktiviert Ultra Low Power State. ULPS versetzt inaktive GPUs in einen extremen Stromsparmodus und kann beim Aufwachen zu Stottern führen. Auch bei Single-GPU sinnvoll.",
-        category="Gaming", group="AMD GPU",
+        desc="Nur AMD: ULPS legt eine Grafikkarte schlafen, die gerade nichts zu tun hat — gedacht für die zweite Karte in einem PC mit zwei AMD-Karten; das Aufwachen kann stottern. Ehrlich: Mit nur einer Karte ändert sich in der Regel nichts.",
+        category="Gaming", group="AMD GPU", risk="moderate",
         ps_command=_AMD_ULPS_APPLY,
         revert_cmd=_AMD_ULPS_REVERT,
         requires_amd=True, requires_reboot=True,
@@ -2073,8 +2097,8 @@ Start-Service -Name WSAIFabricSvc -ErrorAction SilentlyContinue
     Tweak(
         id="mmcss_audio_profile",
         name="MMCSS-Audioprofil optimieren",
-        desc="Setzt den MMCSS-Task 'Audio' auf latenzempfindlich mit hoher Scheduling-Priorität — weniger "
-             "Knacken und Aussetzer unter CPU-Last.",
+        desc="Setzt den MMCSS-Task 'Audio' auf latenzempfindlich mit hoher Scheduling-Priorität. Kann gegen Knacken und "
+             "Aussetzer unter CPU-Last helfen — bei Programmen, die ihren Ton bei Windows unter diesem Namen anmelden.",
         category="Audio", group="Performance",
         # "SFIO Priority" is "not used" (Microsoft Learn, MMCSS) — no longer set; revert normalizes it
         ps_command=r'''
@@ -2432,6 +2456,21 @@ RETIRED_TWEAKS: dict[str, tuple[str, str, str]] = {
         "AMD: Anti-Lag (Low Latency Mode)", "AMD: Anti-Lag (low latency mode)",
         _AMD_KEYS_PS + "foreach($k in $amd){ if((Get-ItemProperty $k.PSPath -Name EnableAntiLag -EA SilentlyContinue)"
         ".EnableAntiLag -eq 1){ Remove-ItemProperty $k.PSPath -Name EnableAntiLag -EA SilentlyContinue } }; exit 0"),
+    # round 50: it never turned the HPET off — it set useplatformtick and disabledynamictick, and Microsoft's
+    # page on "bcdedit /set" says of both "should only be used for debugging". No gain documented anywhere.
+    "disable_hpet": (
+        "HPET deaktivieren (Boot-Optionen)", "Disable HPET (boot options)",
+        "bcdedit /deletevalue useplatformtick 2>$null | Out-Null; bcdedit /deletevalue disabledynamictick 2>$null | Out-Null; "
+        "$o=(bcdedit /enum '{current}' 2>&1 | Out-String); "
+        "if($LASTEXITCODE -ne 0 -or $o -match 'useplatformtick|disabledynamictick'){ Write-Output 'bcdedit: access denied'; exit 1 }; exit 0"),
+    # round 50: 26 is 0x1A = long, FIXED time slices: the game in front gets no longer slice than everything else,
+    # the opposite of what the tweak promised (meant was 0x26 = 38, which is what Windows does anyway with its
+    # default 2: short, variable, the program in front gets the longer ones).
+    "cpu_priority_games": (
+        "CPU-Priorität für Spiele", "CPU Priority for Games",
+        "$p='HKLM:\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl'; "
+        "if((Get-ItemProperty $p -Name Win32PrioritySeparation -EA SilentlyContinue).Win32PrioritySeparation -eq 26)"
+        "{ Set-ItemProperty $p -Name Win32PrioritySeparation -Value 2 -Type DWord }; exit 0"),
     # round 49: none of its nine names is a Windows 11 diagnostic endpoint (Microsoft Learn lists
     # v10.events / v10c.events / self.events / watson.events.data.microsoft.com — a hosts line blocks one exact
     # name only), and Microsoft Defender reports such entries as SettingsModifier:Win32/HostsFileHijack and

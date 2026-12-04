@@ -269,7 +269,7 @@ def run_benchmark(path: str, seconds: float, width: int = 1920, height: int = 10
                 unlock()                      # FurMark's window is up: nothing to keep out any more
             if stop_event is not None and stop_event.is_set():
                 _kill()
-                res.update(aborted=True, error="abgebrochen", elapsed_s=round(el, 1))
+                res.update(aborted=True, error=_tr("abgebrochen", "stopped"), elapsed_s=round(el, 1))
                 return res
             if el > seconds + grace_s:
                 _kill()

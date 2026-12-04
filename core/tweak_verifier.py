@@ -12,7 +12,7 @@ import subprocess, os
 from dataclasses import dataclass
 from typing import Optional
 
-from core.tweaks import (_AMD_KEYS_PS,   # same AMD-only adapter filter as the tweaks
+from core.tweaks import (_AMD_KEYS_PS, _MSI_GPUS_PS,   # same AMD-only adapter filter as the tweaks
                          NIC_EEE_KEYWORDS, NIC_IM_KEYWORDS, _nic_ps,
                          _TELEMETRY_TASKS_COM_PS, _TASK_COM_PS,   # the same task list the tweak works on
                          _UP_ADAPTERS_CIM_PS,
@@ -96,11 +96,6 @@ VERIFY_MAP: dict[str, str] = {
     "ultimate_performance": (
         "$p=powercfg -getactivescheme; $a=[regex]::Matches((powercfg /query SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 2>$null | Out-String),'0x[0-9a-fA-F]{8}'); $b=[regex]::Matches((powercfg /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE 2>$null | Out-String),'0x[0-9a-fA-F]{8}'); if($p -match 'Ultimat' -and $a.Count -ge 2 -and $b.Count -ge 2 -and [Convert]::ToInt32($a[$a.Count-2].Value.Substring(2),16) -eq 0 -and [Convert]::ToInt32($b[$b.Count-2].Value.Substring(2),16) -eq 0){'1'}else{'0'}"
     ),
-    # bcdedit needs admin rights: without them it's unknown, not "inactive"
-    "disable_hpet": (
-        '$o=(bcdedit /enum 2>&1 | Out-String); if($LASTEXITCODE -ne 0){ throw "bcdedit" }; '
-        'if($o -match "useplatformtick\\s+(Yes|Ja)"){"1"}else{"0"}'
-    ),
     "timer_resolution": (
         '$v=(Get-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel" '
         '-Name GlobalTimerResolutionRequests -EA SilentlyContinue).GlobalTimerResolutionRequests; '
@@ -151,17 +146,12 @@ VERIFY_MAP: dict[str, str] = {
     "enable_game_mode": (
         '$v=(Get-ItemProperty "HKCU:\\Software\\Microsoft\\GameBar" '
         '-Name AutoGameModeEnabled -EA SilentlyContinue).AutoGameModeEnabled; '
-        'if($v -eq 1){"1"}else{"0"}'
+        'if($v -eq 0){"0"}else{"1"}'                # not there = on (Windows' default)
     ),
     "disable_game_bar": (
         '$v=(Get-ItemProperty "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR" '
         '-Name AppCaptureEnabled -EA SilentlyContinue).AppCaptureEnabled; '
         'if($v -eq 0){"1"}else{"0"}'
-    ),
-    "cpu_priority_games": (
-        '$v=(Get-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl" '
-        '-Name Win32PrioritySeparation -EA SilentlyContinue).Win32PrioritySeparation; '
-        'if($v -eq 26){"1"}else{"0"}'
     ),
     # the category is what MMCSS uses (the old check, GPU Priority = 8, is the Windows default: "active"
     # on every PC)
@@ -235,13 +225,10 @@ VERIFY_MAP: dict[str, str] = {
 
     # ── GPU & Driver ──────────────────────────────────────────────────────────
     "enable_msi_mode": (
-        '$dev=Get-WmiObject Win32_VideoController|Where-Object{$_.Name -notmatch "Microsoft"}|'
-        'Select-Object -First 1; '
-        'if($dev){'
-        '$id=$dev.PNPDeviceID;'
-        '$p="HKLM:\\SYSTEM\\CurrentControlSet\\Enum\\$id\\Device Parameters\\Interrupt Management\\MessageSignaledInterruptProperties";'
-        '$v=(Get-ItemProperty $p -Name MSISupported -EA SilentlyContinue).MSISupported;'
-        'if($v -eq 1){"1"}else{"0"}}else{"0"}'
+        _MSI_GPUS_PS + '$ok=($gpus.Count -gt 0); foreach($g in $gpus){ '
+        '$v=(Get-ItemProperty ("HKLM:\\SYSTEM\\CurrentControlSet\\Enum\\"+$g.PNPDeviceID+"\\Device Parameters\\'
+        'Interrupt Management\\MessageSignaledInterruptProperties") -Name MSISupported -EA SilentlyContinue).MSISupported; '
+        'if($v -ne 1){ $ok=$false } }; if($ok){"1"}else{"0"}'
     ),
     # clear_shader_cache: a one-time action, no status — the cache fills up again while
     # playing, the check reported that as "not active" and the drift dialog offered to clear

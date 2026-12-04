@@ -457,7 +457,6 @@ class GameOptimizerApp:
 
     def _build_menu(self):
         try:
-            import pystray
             from pystray import MenuItem as MI, Menu
         except Exception:
             return None
@@ -606,7 +605,7 @@ class GameOptimizerApp:
     # user is back in the app — the window has the focus — or at the next start.
 
     def _live_watch_start(self):
-        from core import gpu_flight, gpu_watchdog
+        from core import gpu_flight
         self._watchdog_pending = False
         try:
             gpu = self.monitor.read().name or ""
@@ -689,15 +688,21 @@ class GameOptimizerApp:
             opts, current=opts[0][0], ok_text="OK", accent=AMBER).show()
         if choice is None:
             return                                   # closed: ask again at the next start
+        seen_before = app_settings.get("watchdog_seen_until", 0)
         app_settings.set("watchdog_seen_until", found["last"])
         if choice == "keep":
             return
         if choice in ("safer", "point"):
-            if self.pm.load(found["profile"]) is None and found.get("data"):
-                from core.nvtune_core import TuneProfile          # e.g. manual offsets: no saved profile
-                self.pm.save(TuneProfile.from_dict(found["data"]))
-            p = self.pm.derate_points(found["profile"], anchors) if choice == "point" else None
-            p = p or self.pm.derate(found["profile"])
+            try:
+                if self.pm.load(found["profile"]) is None and found.get("data"):
+                    from core.nvtune_core import TuneProfile          # e.g. manual offsets: no saved profile
+                    self.pm.save(TuneProfile.from_dict(found["data"]))
+                p = self.pm.derate_points(found["profile"], anchors) if choice == "point" else None
+                p = p or self.pm.derate(found["profile"])
+            except OSError as e:
+                app_settings.set("watchdog_seen_until", seen_before)      # nothing changed: ask again next time
+                messagebox.showerror("GameOptimizerPro", str(e), parent=self._window)
+                return
             if p is None:
                 messagebox.showerror("GameOptimizerPro", tr(f"Profil „{found['profile']}“ nicht gefunden.",
                                                             f"Profile '{found['profile']}' not found."),

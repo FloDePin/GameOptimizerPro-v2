@@ -53,7 +53,7 @@ def run_worker(extra=None, seconds=3.0):
         p.wait(timeout=seconds)
     except subprocess.TimeoutExpired:
         p.terminate()
-        p.wait(5)
+        p.wait(60)                 # next to a game, at the lowest priority, ending takes its time
     th.join(2)
     return p.returncode, lines
 

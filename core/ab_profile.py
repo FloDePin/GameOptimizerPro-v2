@@ -274,10 +274,11 @@ class VFCurve:
             return _tr(f"{self.count} Punkte, keiner aktiv", f"{self.count} points, none active")
         offs = sorted({round(p.offset_mhz) for p in act})
         if len(offs) == 1:
-            kind = f"einheitlicher Offset {offs[0]:+d} MHz"
+            kind = _tr(f"einheitlicher Offset {offs[0]:+d} MHz", f"one offset {offs[0]:+d} MHz")
         else:
             top = max(p.effective_mhz for p in act)
-            kind = f"eigene Kurve (Offsets {offs[0]:+d}…{offs[-1]:+d} MHz, max {top:.0f} MHz)"
+            kind = _tr(f"eigene Kurve (Offsets {offs[0]:+d}…{offs[-1]:+d} MHz, max {top:.0f} MHz)",
+                       f"own curve (offsets {offs[0]:+d}…{offs[-1]:+d} MHz, max {top:.0f} MHz)")
         return (_tr(f"{self.count} Punkte ({len(act)} aktiv, "
                 f"{act[0].voltage_mv:.0f}–{act[-1].voltage_mv:.0f} mV), {kind}", f"{self.count} points ({len(act)} active, {act[0].voltage_mv:.0f}–{act[-1].voltage_mv:.0f} mV), {kind}"))
 
@@ -444,13 +445,13 @@ def pick_gpu_file(names: list[str], device: Optional[int] = None,
         if len(same) > 1 and bus is not None:
             same = [g for g in same if g.bus == bus] or same
         if len(same) == 1:
-            return same[0].name, "per PCI-ID zugeordnet"
+            return same[0].name, _tr("per PCI-ID zugeordnet", "matched by PCI ID")
         if not same:
             return None, (_tr(f"Kein Afterburner-Profil passt zur Karte (DEV_{device:04X} "
                           f"SUBSYS_{subsys:08X}) — gefunden: ", f"No Afterburner profile matches the card (DEV_{device:04X} SUBSYS_{subsys:08X}) — found: ") + ", ".join(g.name for g in ids))
         return None, _tr("Mehrere gleiche Karten gefunden — Zuordnung nicht eindeutig.", "Several identical cards found — the profile can't be matched.")
     if len(ids) == 1:
-        return ids[0].name, "einzige NVIDIA-Profildatei"
+        return ids[0].name, _tr("einzige NVIDIA-Profildatei", "the only NVIDIA profile file")
     return None, (_tr("Mehrere NVIDIA-Profildateien und keine PCI-ID (NVML) zum Zuordnen: ", "Several NVIDIA profile files and no PCI ID (NVML) to match them: ")
                   + ", ".join(g.name for g in ids))
 
@@ -700,7 +701,7 @@ def describe_slot(pf: ProfileFile, section: str) -> str:
     """One line per slot for diagnostics."""
     it = pf.items(section)
     if not it:
-        return "leer"
+        return _tr("leer", "empty")
 
     def khz(key):
         v = it.get(key, "")
@@ -709,7 +710,7 @@ def describe_slot(pf: ProfileFile, section: str) -> str:
         except ValueError:
             return v or "—"
         if key == "coreclkboost" and n == CORE_CURVE_MARKER:
-            return "Kurve"
+            return _tr("Kurve", "curve")
         return f"{n // 1000:+d} MHz"
 
     parts = [f"Power {it.get('powerlimit') or '—'} %",
@@ -722,7 +723,7 @@ def describe_slot(pf: ProfileFile, section: str) -> str:
     raw = it.get("vfcurve", "")
     if raw:
         try:
-            parts.append("Kurve: " + VFCurve.from_hex(raw).summary())
+            parts.append(_tr("Kurve: ", "Curve: ") + VFCurve.from_hex(raw).summary())
         except ProfileError as e:
-            parts.append(f"Kurve unlesbar ({e})")
+            parts.append(_tr(f"Kurve unlesbar ({e})", f"Curve unreadable ({e})"))
     return ", ".join(parts)

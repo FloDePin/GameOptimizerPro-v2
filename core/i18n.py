@@ -30,11 +30,8 @@ def _load_saved_lang() -> str:
 
 def _save_lang(lang: str):
     """Persist the chosen language to disk."""
-    try:
-        _LANG_FILE.parent.mkdir(parents=True, exist_ok=True)
-        _LANG_FILE.write_text(json.dumps({"lang": lang}), encoding="utf-8")
-    except Exception:
-        pass
+    from core import safe_json                    # here: the module itself is imported before everything else
+    safe_json.write(_LANG_FILE, {"lang": lang}, backup=False)
 
 STRINGS = {
     # ── App general ───────────────────────────────────────────────────────────

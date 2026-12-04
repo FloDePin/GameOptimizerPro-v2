@@ -58,6 +58,8 @@ ALLOWED = [("core/gpu_watchdog.py", "Seit du"),                 # describe(found
            ("core/network_test.py", r"(\d+)%"),                 # ping output pattern (German Windows)
            ("core/tune_history.py", "(?:Speicher|Memory)"),     # log pattern
            ("core/tweak_verifier.py", "$o=(bcdedit"),           # bcdedit output (German Windows: "Ja")
+           ("core/health_report.py", "\n$ErrorActionPreference"),          # the PowerShell query ("getactivescheme")
+           ("core/tweak_prior.py", "/getactivescheme"),         # a powercfg switch
            ("ui/main_window.py", "Sprache auf ")]               # the bilingual language dialog
 
 

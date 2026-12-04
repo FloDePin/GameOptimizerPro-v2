@@ -19,6 +19,11 @@ jobs:
       - name: Byte-compile all Python sources
         run: python -m py_compile GameOptimizerPro.py _stress_worker.py core/*.py ui/*.py tools/*.py tests/*.py tests/fakecupy/cupy/*.py
 
+      # Installed apps take an update only when update.sig belongs to exactly these files. Red here = they
+      # would refuse it: run "python tools/sign_update.py sign" and commit (the key is not on GitHub).
+      - name: Update signature
+        run: python tools/sign_update.py check
+
       - name: Check for doubled-backslash reg.exe paths
         run: |
           python - <<'EOF'
@@ -66,3 +71,9 @@ jobs:
 
       - name: Round 49 checks (scripts run against stand-ins and scratch keys)
         run: python tests/test_round49.py
+
+      - name: Round 50 checks (signed updates, revert to the earlier values, hardware notes)
+        run: python tests/test_round50.py
+
+      - name: Technical check (backup coverage, ids, languages, unsafe calls)
+        run: python tools/technikcheck.py --quick

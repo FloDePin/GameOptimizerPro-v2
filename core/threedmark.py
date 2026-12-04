@@ -144,10 +144,24 @@ _SCORE_RE = re.compile(r"<([A-Za-z0-9]+?)Performance(Graphics|3DMark)?Score>(\d+
 _RANK = {"Graphics": 2, "3DMark": 1, "": 0}
 
 
+def _documents() -> str:
+    """The Documents folder as Windows knows it — OneDrive ("back up folders") or the user may have moved it."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+            return os.path.expandvars(str(winreg.QueryValueEx(k, "Personal")[0]))
+    except (ImportError, OSError):
+        return ""
+
+
 def result_dirs() -> list[str]:
     home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
     prog = os.environ.get("ProgramData") or os.path.join("C:" + os.sep, "ProgramData")
-    return [os.path.join(home, "Documents", "3DMark"), os.path.join(prog, "UL", "3DMark", "Results")]
+    docs = [os.path.join(home, "Documents"), _documents()]
+    out = [os.path.normpath(os.path.join(d, "3DMark")) for d in docs if d]
+    out = [d for i, d in enumerate(out) if d.lower() not in [x.lower() for x in out[:i]]]
+    return out + [os.path.join(prog, "UL", "3DMark", "Results")]
 
 
 def _test_name(tag: str) -> str:

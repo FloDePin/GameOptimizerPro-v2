@@ -11,11 +11,11 @@ if defined PYW set "PY=%PYW:pythonw.exe=python.exe%"
 exit /b 0
 
 :search
-for %%V in (314 313 312) do if not defined PYW if exist "C:\Python%%V\pythonw.exe" set "PYW=C:\Python%%V\pythonw.exe"
-for %%V in (314 313 312) do if not defined PYW if exist "%ProgramFiles%\Python%%V\pythonw.exe" set "PYW=%ProgramFiles%\Python%%V\pythonw.exe"
-for %%V in (314 313 312) do if not defined PYW if exist "%LOCALAPPDATA%\Programs\Python\Python%%V\pythonw.exe" set "PYW=%LOCALAPPDATA%\Programs\Python\Python%%V\pythonw.exe"
+for %%V in (314 313 312 315 311) do if not defined PYW if exist "C:\Python%%V\pythonw.exe" set "PYW=C:\Python%%V\pythonw.exe"
+for %%V in (314 313 312 315 311) do if not defined PYW if exist "%ProgramFiles%\Python%%V\pythonw.exe" set "PYW=%ProgramFiles%\Python%%V\pythonw.exe"
+for %%V in (314 313 312 315 311) do if not defined PYW if exist "%LOCALAPPDATA%\Programs\Python\Python%%V\pythonw.exe" set "PYW=%LOCALAPPDATA%\Programs\Python\Python%%V\pythonw.exe"
 :: the Python install manager (python.org's installer since 3.14)
-for %%V in (3.14 3.13 3.12) do if not defined PYW if exist "%LOCALAPPDATA%\Python\pythoncore-%%V-64\pythonw.exe" set "PYW=%LOCALAPPDATA%\Python\pythoncore-%%V-64\pythonw.exe"
+for %%V in (3.14 3.13 3.12 3.15) do if not defined PYW if exist "%LOCALAPPDATA%\Python\pythoncore-%%V-64\pythonw.exe" set "PYW=%LOCALAPPDATA%\Python\pythoncore-%%V-64\pythonw.exe"
 :: last resort: PATH, but never the Store variant (WindowsApps)
 if not defined PYW (
     for /f "delims=" %%i in ('where pythonw.exe 2^>nul') do (

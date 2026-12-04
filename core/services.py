@@ -229,9 +229,9 @@ def load_state(strict: bool = False) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _save_state(state: dict):
+def _save_state(state: dict) -> bool:
     from core import safe_json
-    safe_json.write(STATE_FILE, state)
+    return safe_json.write(STATE_FILE, state)
 
 
 def list_services() -> list[ServiceInfo]:
@@ -304,7 +304,11 @@ def disable(names) -> dict[str, tuple[bool, str]]:
             state[n] = {"start": cur[0], "delayed": cur[1],
                         "at": datetime.now().isoformat(timespec="seconds")}
             fresh.append(n)
-    _save_state(state)
+    if fresh and not _save_state(state):
+        # without the note "enable" would only know Windows' default, not what it was here
+        why = _tr("Der jetzige Starttyp ließ sich nicht merken (Ordner logs nicht beschreibbar) — nichts geändert",
+                  "The current start type could not be noted (folder logs not writable) — nothing changed")
+        return {n: (False, why) for n in names}
 
     arr = ",".join(f"'{n}'" for n in names)
     script = (

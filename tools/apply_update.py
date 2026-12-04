@@ -30,7 +30,8 @@ import sys
 import time
 from pathlib import Path
 
-SKIP_TOP = {"logs", "profiles", ".git", "__pycache__", ".claude", "venv", ".venv"}
+# .github: only for the CI, not signed (core/update_sign.py) and of no use in an installed app
+SKIP_TOP = {"logs", "profiles", ".git", ".github", "__pycache__", ".claude", "venv", ".venv"}
 APP_CODE_DIRS = ("core", "ui", "tools", "tests")
 
 

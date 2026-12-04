@@ -60,7 +60,6 @@ Everything the app does, in detail. Results quoted from live runs are from one t
 ### 🔊 Audio Optimization
 - **Low-latency audio tweaks** for gaming — disable audio enhancements, exclusive audio lock. Windows 11 (26H2) locks these endpoint settings in the registry even for administrators, so both tweaks go through the **Windows audio API** (IPolicyConfig, like the Sound control panel) and read the value back
 - **System sound optimization** — disable Nahimic service, disable Windows sound scheme
-- **Audio CPU Priority** — MMCSS Pro Audio priority maximization for distortion-free audio under load
 - **Audio Ducking Control** — prevent Discord/music from being muted by games
 - **Windows Audio Enhancement Removal** — reduces audio latency and CPU overhead
 - All audio tweaks integrated into **Windows Optimizer** for easy on/off control
@@ -76,17 +75,18 @@ Everything the app does, in detail. Results quoted from live runs are from one t
 ### 🧹 System Cleaner & Safety
 - Always: temp/dump folders (user `%TEMP%`, `Windows\Temp`, `CrashDumps`) — only files older than 24 hours, so running programs keep their fresh temp files
 - **Deep Clean (opt-in, each target separately):** browser *caches* (Chrome, Edge, Firefox), Windows Update download cache, thumbnails, prefetch, system logs & error reports, and the Recycle Bin (extra confirmation)
-- **Never** touches documents or browser profiles (passwords, history, bookmarks, cookies); skips files in use and only counts what was really deleted
+- **Never** touches documents or browser profiles (passwords, history, bookmarks, cookies); never follows a junction or symbolic link out of the folder; skips files in use and only counts what was really deleted
 - Scan first to see how much can be freed per group, then clean with one click
 - **Create Restore Point** — one-click Windows System Restore Point as a safety net before applying tweaks
 - **Registry Backup** — exports every registry branch the tweaks can touch as `.reg` files (double-click to restore). Runs **automatically before every Apply Selected, preset, Revert All and "fix deviations"**, plus on demand; keeps the 10 newest backups and prunes older ones so it can't fill your disk
 - **The app's own state is crash-safe:** settings, the tweaks it applied (what *revert* relies on), the services it changed, profiles and the watchdog's lists are written atomically with the last good copy kept (`.bak`); a file that can't be read for a moment (a virus scanner at boot) is never overwritten, a broken one is restored from that copy. Unexpected errors go to `logs/app_errors.log` (the app has no console). The app's stress loads (workers, FurMark of a tune / hardness test) sit in a Windows job: they end with the app, also after a crash
 
 ### 🛠 Windows Optimizer
-- **111 Tweaks** across Windows, Gaming, Network, Audio categories (incl. AMD GPU tweaks) — each checked against Windows 11 26H2 (the value is still read there) and Microsoft's edition tables
-- **No placebo:** every value a tweak sets is searched in Windows' own files (`tools/windows_watch.py --scan`). Found that way and corrected: *NVIDIA Low Latency Mode* (a registry value the NVIDIA driver doesn't contain — the mode lives in the driver profile) and *MMCSS Audio Priority (Pro Audio)* (changed only values Microsoft documents as unused) are retired; MMCSS *GPU / SFIO Priority*, TCP *SackOpts / TcpMaxDupAcks* and an NVMe idle-power value are no longer set; *SystemResponsiveness* is 10 (Microsoft: values below 10 count as the default 20); *Remove Bloatware* keeps Media Player and Get Help — and the apps people install themselves (Spotify, Netflix …). Retired as well, without documented effect: *Optimize TCP*, the QoS bandwidth reserve, NVMe queue depth, the previous Start layout, AMD shader cache and Anti-Lag; and *Block Telemetry Hosts* (none of its names is a Windows 11 diagnostic endpoint, and Microsoft Defender reports such hosts entries and resets the whole file — the diagnostic-data policy stays the documented way). What a retired tweak left behind is cleaned up on its own: the start dialog offers it, and *Clean up leftovers* on the optimizer page removes only the values it set
-- **Reverts put back what was there:** each power plan's own values (on mains and battery), HAGS, the svchost threshold and background apps as they were before; DNS providers are set for IPv4 and IPv6 on the physical adapters; tweaks already active are left alone; app removals ask first when no restore point could be made
-- **Fast live status:** all 110 checks in well under a second — plain registry values straight from the registry, the rest in a few PowerShell processes side by side, scheduled tasks through the Task Scheduler's own interface and network settings straight from CIM (no slow module loading)
+- **109 Tweaks** across Windows, Gaming, Network, Audio categories (incl. AMD GPU tweaks) — each checked against Windows 11 26H2 (the value is still read there) and Microsoft's edition tables
+- **No placebo:** every value a tweak sets is searched in Windows' own files (`tools/windows_watch.py --scan`). Found that way and corrected: *NVIDIA Low Latency Mode* (a registry value the NVIDIA driver doesn't contain — the mode lives in the driver profile) and *MMCSS Audio Priority (Pro Audio)* (changed only values Microsoft documents as unused) are retired; MMCSS *GPU / SFIO Priority*, TCP *SackOpts / TcpMaxDupAcks* and an NVMe idle-power value are no longer set; *SystemResponsiveness* is 10 (Microsoft: values below 10 count as the default 20); *Remove Bloatware* keeps Media Player and Get Help — and the apps people install themselves (Spotify, Netflix …). Retired as well, without documented effect: *Optimize TCP*, the QoS bandwidth reserve, NVMe queue depth, the previous Start layout, AMD shader cache and Anti-Lag; and *Block Telemetry Hosts* (none of its names is a Windows 11 diagnostic endpoint, and Microsoft Defender reports such hosts entries and resets the whole file — the diagnostic-data policy stays the documented way); *Disable HPET* (it never touched the HPET: it set two boot timer options Microsoft documents for debugging only) and *CPU Priority for Games* (its number meant long, fixed time slices; the value that was meant is what Windows does anyway). What a retired tweak left behind is cleaned up on its own: the start dialog offers it, and *Clean up leftovers* on the optimizer page removes only the values it set
+- **Reverts put back what was there:** every registry value, service start type and the power plan are noted before the first apply and written back on revert, and a revert covers everything its tweak wrote; graphics card interrupts and LSO keep their own note per device; each power plan's own values (on mains and battery), HAGS, the svchost threshold and background apps as they were before; DNS providers are set for IPv4 and IPv6 on the physical adapters; tweaks already active are left alone; app removals ask first when no restore point could be made
+- **Not for this PC:** a tweak that works against this PC is marked with the reason, left out of presets, *All Safe* and the score, and asks first when applied by hand — on Ryzen CPUs with two chiplets (7900X3D, 7950X3D, 9900X, 9950X and their X3D versions) the power plans and everything that takes the Xbox Game Bar away (AMD's core parking needs *Balanced*, Game Mode and the Game Bar), with less than 16 GB RAM switching off memory compression
+- **Fast live status:** every check in well under a second — plain registry values straight from the registry, the rest in a few PowerShell processes side by side, scheduled tasks through the Task Scheduler's own interface and network settings straight from CIM (no slow module loading)
 - **Your own settings come back:** privacy switches, Start / Explorer / power options the user (or Windows setup) may have chosen already — apply keeps each previous value, revert writes exactly that back instead of a "Windows default" that can be worse; the power options keep each plan's own value
 - **Windows' own ads and data collection:** tips & suggestions, the welcome page after updates, "finish setting up" hints, suggested content in Settings, lock-screen tips (Spotlight pictures stay), account hints, OneDrive ads in Explorer; typing / inking / speech data, tailored experiences, feedback requests; search highlights and cloud search; 12 telemetry tasks (tasks a build lacks are skipped)
 - **Updates & background (Pro / Enterprise / Education — hidden on Home, which ignores these policies):** no drivers through Windows Update (protects the graphics driver you installed), stay on the installed Windows version (security updates keep coming), Store apps not in the background
@@ -118,7 +118,7 @@ Everything the app does, in detail. Results quoted from live runs are from one t
 - **Live status only where Windows really knows it** (green = set, red = still to do, grey = can't tell): RAM profile (configured speed vs. the JEDEC ceiling of its DDR type), Resizable BAR (NVIDIA's BAR1 aperture from the driver), Secure Boot and CSM (UEFI state). The old guesses (ReBAR from HAGS, XMP from "> 3200 MHz", PBO from the max clock) are gone
 
 ### 🩺 Diagnose
-- **Health Report** — read-only summary of what Windows already recorded in the last 30 days: WHEA hardware errors, bluescreens, unexpected shutdowns, GPU driver timeouts (TDR), disk errors, app crashes — with severity and last occurrence; plus whether memory integrity and BitLocker are on (BitLocker on: save the recovery key before BIOS changes)
+- **Health Report** — read-only summary of what Windows already recorded in the last 30 days: WHEA hardware errors, bluescreens, unexpected shutdowns, GPU driver timeouts (TDR), disk errors, app crashes — with severity and last occurrence; plus whether memory integrity and BitLocker are on (BitLocker on: save the recovery key before BIOS changes) and, on Ryzen CPUs with two chiplets, what AMD's core parking still needs
 - **Remnant Scan** — read-only detection of leftovers from *other* tweak tools (WinRing0 / inpout drivers, ISLC, TimerResolution autostarts, third-party power plans, Razer Cortex). Reports only — removes nothing
 - **Interrupts** — per PCI device: MSI or the old line interrupt (read from what Windows really allocated, not just the registry flag), number of messages, interrupt priority and core assignment, shared line interrupts — with a note where it matters (a GPU without MSI points to the MSI tweak; a driver that turns MSI off on purpose is left alone). Read-only
 
@@ -139,7 +139,8 @@ Everything the app does, in detail. Results quoted from live runs are from one t
 ### 🔄 Updates from GitHub
 - **Settings → "Check for updates at start-up"** (on by default) and **"Check for updates now"**
 - A release is identified by the build number in `build.json`. A newer one is downloaded in the background, checked and installed after a short question ("restart now?" — "no" installs it at the next start; never during a tune): `tools/apply_update.py` waits until the app has exited, **backs up every replaced file** (`logs/update_backup_<build>/`), copies the new files, puts the old state back if anything fails, and starts the app again. `logs/` and `profiles/` are never touched
-- A git checkout is updated with `git pull --ff-only` (only without local changes)
+- **Signed:** `update.sig` holds the hash of every file, signed with a key that is not on GitHub. The app installs an update only when the signature, the build number and every single file match — changed, missing or extra files are refused, and it says so (`core/update_sign.py`)
+- A git checkout is updated the same way: fetch, check the signature, then fast-forward (only without local changes)
 
 ### 🌐 Language Support
 - **English** (default) and **German** — toggle with the `EN/DE` button in the sidebar
@@ -186,7 +187,7 @@ GameOptimizerPro/
 │   ├── nvtune_tuner.py       ← Auto-tuner: All-round (own V/F curve) + Quick (OC + UV), memory; TDR + error detection
 │   ├── curve_tune.py         ← All-round tuner logic: point search, margins, goals, report
 │   ├── hardware.py           ← WMI hardware detection
-│   ├── tweaks.py             ← 111 tweaks database (Windows, Gaming, Network, Audio)
+│   ├── tweaks.py             ← 109 tweaks database (Windows, Gaming, Network, Audio)
 │   ├── network_test.py       ← Gateway/DNS ping latency test
 │   ├── system_cleaner.py     ← Safe temp/junk cleaner + opt-in Deep Clean
 │   ├── services.py           ← Services Manager logic (remembers original start types)
@@ -201,6 +202,8 @@ GameOptimizerPro/
 │   ├── tweak_runner.py       ← PowerShell executor (hidden)
 │   ├── tweak_verifier.py     ← Registry verification (100% coverage)
 │   ├── tweak_presets.py      ← 10 built-in presets
+│   ├── tweak_fit.py          ← Does a tweak fit this PC? (hardware, edition, core parking, RAM)
+│   ├── tweak_prior.py        ← What was there before a tweak, put back on revert
 │   ├── tweak_i18n.py         ← Multilingual tweak descriptions (EN/DE)
 │   ├── bios_guide.py         ← BIOS guide: 16 platforms, menu paths per board maker
 │   ├── bios_detector.py      ← What Windows can tell (RAM profile, ReBAR, Secure Boot, CSM)
@@ -212,7 +215,8 @@ GameOptimizerPro/
 │   ├── remnant_detector.py   ← leftover tweak-tool detection
 │   ├── crash_recovery.py     ← TDR detection, crash flag system
 │   ├── temp_monitor.py       ← GPU temp toast notifications
-│   ├── updater.py            ← Updates from GitHub (build.json, download, git pull)
+│   ├── updater.py            ← Updates from GitHub (build.json, download, git)
+│   ├── update_sign.py        ← Is an update signed by the developer?
 │   ├── export_import.py      ← .nextune export/import
 │   ├── tune_history.py       ← Tune log parser
 │   ├── profile_score.py      ← Profile scores vs stock (comparison)
@@ -259,8 +263,11 @@ tests/                        ← Windows test battery: python tests\run_all_tes
 tools/
     ├── ab_selftest.py        ← Afterburner self-test (info / dryrun / live / restore)
     ├── apply_update.py       ← Installs a downloaded update (backup, rollback, restart)
+    ├── sign_update.py        ← Signs a release (maintainer) and checks update.sig (CI)
+    ├── technikcheck.py       ← Checks the project itself (backup coverage, reverts, ids, languages, unsafe calls)
     └── windows_watch.py      ← After a Windows update: which tweaks were reset / no longer work (read-only)
 build.json                    ← Build number of this release (the updater compares it)
+update.sig                    ← Signature over every file of this release
 ```
 
 ---

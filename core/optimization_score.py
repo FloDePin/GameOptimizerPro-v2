@@ -16,7 +16,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from core.tweaks import ALL_TWEAKS, Tweak
+from core.tweaks import ALL_TWEAKS
+from core.tweak_fit import fits
 from core.tweak_verifier import TweakVerifier, VERIFY_MAP
 
 # One-time actions (their check says nothing about an optimized state) and
@@ -30,27 +31,10 @@ SCORE_EXCLUDE = {"flush_dns", "clear_shader_cache", "run_disk_cleanup",
 DRIFT_EXCLUDE = {"flush_dns", "clear_shader_cache", "run_disk_cleanup"}
 
 
-def applicable(tweak: Tweak, hw) -> bool:
-    """Hardware filter (the same one the Optimizer uses everywhere)."""
-    if hw is None:
-        return True
-    if tweak.requires_nvidia and not getattr(hw, "is_nvidia", False):
-        return False
-    if tweak.requires_amd and not getattr(hw, "is_amd_gpu", False):
-        return False
-    if getattr(tweak, "requires_nvme", False) and not getattr(hw, "has_nvme", False):
-        return False
-    if getattr(tweak, "requires_win11", False) and getattr(hw, "is_win10", False):
-        return False
-    if getattr(tweak, "requires_pro", False) and getattr(hw, "is_home", False):
-        return False
-    return True
-
-
 def score_ids(hw) -> list[str]:
     return [t.id for t in ALL_TWEAKS
             if t.risk == "safe" and t.id in VERIFY_MAP and t.id not in SCORE_EXCLUDE
-            and applicable(t, hw)]
+            and fits(t, hw)]
 
 
 @dataclass
@@ -94,11 +78,11 @@ def check_applied(applied_ids, hw, verifier: TweakVerifier | None = None):
     by_id = {t.id: t for t in ALL_TWEAKS}
     ids = [i for i in applied_ids
            if i in by_id and i in VERIFY_MAP and i not in DRIFT_EXCLUDE
-           and applicable(by_id[i], hw)]
+           and fits(by_id[i], hw)]
     if not ids:
         return [], []
     extra = [a for i in ids for a in alternatives_of(i)
-             if a in VERIFY_MAP and a not in ids and applicable(by_id[a], hw)]
+             if a in VERIFY_MAP and a not in ids and fits(by_id[a], hw)]
     check = list(dict.fromkeys(ids + extra))
     res = (verifier or TweakVerifier()).verify_all(check, {i: True for i in check})
 

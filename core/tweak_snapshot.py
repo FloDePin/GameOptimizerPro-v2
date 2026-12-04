@@ -14,6 +14,8 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from core import safe_json
+
 FILE_NAME = "tweak_snapshot.json"
 
 
@@ -24,13 +26,7 @@ def take(results: dict) -> dict:
 
 
 def save(logs_dir, snap: dict) -> bool:
-    try:
-        p = Path(logs_dir)
-        p.mkdir(parents=True, exist_ok=True)
-        (p / FILE_NAME).write_text(json.dumps(snap), encoding="utf-8")
-        return True
-    except OSError:
-        return False
+    return safe_json.write(Path(logs_dir) / FILE_NAME, snap, indent=None, backup=False)
 
 
 def load(logs_dir) -> Optional[dict]:

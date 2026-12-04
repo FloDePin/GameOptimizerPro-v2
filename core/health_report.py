@@ -23,6 +23,7 @@ import os
 import subprocess
 from dataclasses import dataclass
 from typing import Optional
+from core.hardware import parks_cores
 from core.i18n import tr as _tr
 
 OK       = "ok"
@@ -52,6 +53,13 @@ $d.disk       = Q @{LogName='System'; ProviderName='disk'; Id=7,11,51; StartTime
 $d.appcrash   = Q @{LogName='Application'; Id=1000; StartTime=$since}
 $dg=Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -EA SilentlyContinue
 $d.hvci       = @{ known=[bool]$dg; running=[bool]($dg -and (@($dg.SecurityServicesRunning) -contains 2)) }
+$gb=Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -EA SilentlyContinue
+$d.ccd        = @{ cpu=[string](Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -EA SilentlyContinue).ProcessorNameString
+  plan=[regex]::Match((powercfg /getactivescheme 2>$null | Out-String),'[a-f0-9]{8}-[a-f0-9-]{27}').Value
+  gamebar=[bool](Get-AppxPackage Microsoft.XboxGamingOverlay -EA SilentlyContinue)
+  policy=((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR' -EA SilentlyContinue).AllowGameDVR -eq 0)
+  gamemode=-not ($gb -and $gb.AutoGameModeEnabled -eq 0)
+  vcache=[bool](Get-Service -DisplayName '*3D V-Cache*' -EA SilentlyContinue) }
 """
 
 # BitLocker / device encryption of the system drive (round 45). Win32_EncryptableVolume is documented
@@ -109,23 +117,57 @@ class HealthReport:
 
 
 def _hvci_line(data) -> Optional[StatusLine]:
-    """Memory integrity (HVCI). Windows updates from November 2026 (KB5127936) may switch it on
-    on supported PCs — a state the user should see after an update, not something this app changes."""
+    """Memory integrity (HVCI). Windows updates since October 2026 (KB5127936 and later) switch it on step
+    by step on supported PCs, except where it was switched off before — a state the user should see after
+    an update, not something this app changes."""
     h = (data or {}).get("hvci") or {}
     if not h.get("known"):
         return None
     label = _tr("Speicherintegrität (Kernisolierung)", "Memory integrity (core isolation)")
     if h.get("running"):
         return StatusLine("hvci", label, _tr("an", "on"), OK, _tr(
-            "Sicherheitsfunktion von Windows; kann in manchen Spielen ein paar Prozent Leistung kosten. "
+            "Sicherheitsfunktion von Windows; kann in manchen Spielen ein paar Prozent Leistung kosten. Manche "
+            "Anti-Cheat-Systeme verlangen sie — wie Secure Boot und TPM, die immer an bleiben sollten. "
             "Kann MSI Afterburner danach Takt oder Spannung nicht mehr setzen: aktuelle Afterburner-Version installieren.",
-            "A Windows security feature; can cost a few percent of performance in some games. If MSI Afterburner "
+            "A Windows security feature; can cost a few percent of performance in some games. Some anti-cheat "
+            "systems require it — like Secure Boot and TPM, which should always stay on. If MSI Afterburner "
             "can no longer set clocks or voltage afterwards: install the current Afterburner version."))
     return StatusLine("hvci", label, _tr("aus", "off"), OK, _tr(
-        "Windows-Updates ab November 2026 (KB5127936) können sie auf unterstützten PCs einschalten — "
-        "dieser Report zeigt es dann an.",
-        "Windows updates from November 2026 (KB5127936) may switch it on on supported PCs — this report "
-        "shows it then."))
+        "Windows-Updates schalten sie seit Oktober 2026 (KB5127936) nach und nach auf unterstützten PCs ein — außer "
+        "dort, wo sie vorher abgeschaltet wurde. Dieser Report zeigt es dann an. Verlangt ein Anti-Cheat-System "
+        "sie, muss sie an sein.",
+        "Since October 2026 (KB5127936) Windows updates switch it on step by step on supported PCs — except where it "
+        "was switched off before. This report shows it then. If an anti-cheat system requires it, it has to be on."))
+
+
+BALANCED_PLAN = "381b4222-f694-41f0-9685-ff5bb260df2e"
+
+
+def _parking_line(data) -> Optional[StatusLine]:
+    """Ryzen with two chiplets: is everything there that AMD's core parking needs? (core/tweak_fit.py keeps
+    the presets from taking it away; this shows what is missing.) No line on any other CPU."""
+    c = (data or {}).get("ccd") or {}
+    cpu = str(c.get("cpu") or "").strip()
+    if not parks_cores(cpu):
+        return None
+    label = _tr("Kern-Parken (Ryzen mit zwei Chiplets)", "Core parking (Ryzen with two chiplets)")
+    missing = []
+    if c.get("plan") and str(c["plan"]).lower() != BALANCED_PLAN:
+        missing.append(_tr("Energieplan „Ausbalanciert“ wählen", "choose the 'Balanced' power plan"))
+    if not c.get("gamebar") or c.get("policy"):
+        missing.append(_tr("Xbox Game Bar installieren und einschalten", "install the Xbox Game Bar and switch it on"))
+    if not c.get("gamemode"):
+        missing.append(_tr("Spielmodus einschalten", "switch Game Mode on"))
+    if "X3D" in cpu.upper() and not c.get("vcache"):
+        missing.append(_tr("AMD-Chipsatztreiber installieren (Dienst „AMD 3D V-Cache Performance Optimizer“ fehlt)",
+                           "install the AMD chipset driver (the service 'AMD 3D V-Cache Performance Optimizer' is missing)"))
+    if missing:
+        return StatusLine("ccd", label, _tr("unvollständig", "incomplete"), WARN, _tr(
+            "Spiele laufen sonst teilweise auf dem falschen Chiplet. Es fehlt: ",
+            "Games otherwise run partly on the wrong chiplet. Missing: ") + "; ".join(missing) + ".")
+    return StatusLine("ccd", label, _tr("bereit", "ready"), OK, _tr(
+        "Energieplan, Game Bar und Spielmodus passen zu AMDs Vorgaben.",
+        "Power plan, Game Bar and Game Mode match AMD's requirements."))
 
 
 RECOVERY_KEY_URL = "aka.ms/myrecoverykey"
@@ -238,7 +280,7 @@ def generate() -> HealthReport:
         _mk("bugcheck", "Bluescreens (Bugchecks)", data, 1, 3,
             _tr("Keine Bluescreens in 30 Tagen.", "No bluescreens in 30 days."),
             _tr("Bluescreens aufgetreten — Treiber/RAM/OC prüfen.", "Bluescreens occurred — check drivers / RAM / OC.")),
-        _mk("kpower41", "Unerwartete Neustarts", data, 1, 3,
+        _mk("kpower41", _tr("Unerwartete Neustarts", "Unexpected restarts"), data, 1, 3,
             _tr("Keine unerwarteten Neustarts.", "No unexpected restarts."),
             _tr("Unerwartete Neustarts (Kernel-Power 41) — Netzteil/OC/Temperatur.", "Unexpected restarts (Kernel-Power 41) — power supply / OC / temperature.")),
         _mk("tdr", _tr("GPU-Treiber-Timeouts (TDR)", "GPU driver timeouts (TDR)"), data, 1, 4,
@@ -252,7 +294,7 @@ def generate() -> HealthReport:
             _tr("Häufige App-Abstürze — meist unkritisch, aber auffällig.", "Frequent app crashes — usually harmless, but notable.")),
     ]
     rep.items = items
-    rep.status = [s for s in (_hvci_line(data), _bitlocker_line(data)) if s]
+    rep.status = [s for s in (_parking_line(data), _hvci_line(data), _bitlocker_line(data)) if s]
 
     crit = sum(1 for i in items if i.severity == CRITICAL)
     warn = sum(1 for i in items if i.severity == WARN)

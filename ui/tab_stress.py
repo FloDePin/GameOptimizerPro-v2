@@ -492,10 +492,14 @@ class StressTab(Page):
         if choice in (None, "keep"):
             return
         from core.nvtune_core import TuneProfile
-        if self.pm.load(p["name"]) is None:
-            self.pm.save(TuneProfile.from_dict(p))         # e.g. manual offsets: no saved profile
-        new = self.pm.derate_points(p["name"], res.anchors) if choice == "point" else None
-        new = new or self.pm.derate(p["name"])
+        try:
+            if self.pm.load(p["name"]) is None:
+                self.pm.save(TuneProfile.from_dict(p))         # e.g. manual offsets: no saved profile
+            new = self.pm.derate_points(p["name"], res.anchors) if choice == "point" else None
+            new = new or self.pm.derate(p["name"])
+        except OSError as e:
+            messagebox.showerror("GameOptimizerPro", str(e), parent=self.winfo_toplevel())
+            return
         if new is None:
             return
         box: dict = {}
@@ -946,7 +950,11 @@ class StressTab(Page):
             if p is None:
                 continue
             p.bench = dict(p.bench if isinstance(p.bench, dict) else {}, **entries)
-            self.pm.save(p)
+            try:
+                self.pm.save(p)
+            except OSError as e:                 # the result stays on screen; the profile keeps its old one
+                messagebox.showerror("GameOptimizerPro", str(e), parent=self.winfo_toplevel())
+                continue
             saved.append(name)
         lines = []
         de = tr("de", "en") == "de"

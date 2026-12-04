@@ -1,9 +1,9 @@
 """
 GameOptimizerPro Hardware Detection
-CPU, GPU, RAM, Mainboard, OS — via wmi (Windows) with fallbacks.
+CPU, GPU, RAM, Mainboard, OS — via wmi (Windows), without it from the registry.
 """
 
-import platform, subprocess, threading
+import os, re, threading
 from dataclasses import dataclass
 try:
     import winreg
@@ -46,6 +46,29 @@ def is_home_edition(edition: str | None = None) -> bool:
     """Windows Home (any variant). Unknown counts as not Home: a policy tweak then stays visible."""
     ed = windows_edition() if edition is None else edition
     return ed.strip().lower() in _HOME_EDITIONS
+
+
+def cpu_name_from_registry() -> str:
+    """The CPU's own name as Windows stores it at every boot — no WMI needed; '' if unknown."""
+    if not winreg:
+        return ""
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as k:
+            return str(winreg.QueryValueEx(k, "ProcessorNameString")[0]).strip()
+    except OSError:
+        return ""
+
+
+# Ryzen CPUs with two chiplets (CCDs) whose AMD driver parks one of them while a game runs: the X3D ones
+# (7900X3D, 7950X3D, 9900X3D, 9950X3D and their HX3D laptop versions) and, since the Ryzen 9000 chipset
+# driver, 9900X / 9950X. AMD's instructions for them: Windows' "Balanced" power plan, Game Mode on, the
+# Xbox Game Bar installed and allowed (it tells Windows that a game runs). One-chiplet CPUs (7800X3D,
+# 9800X3D …) don't park anything and are not affected.
+_PARKING_CPU = re.compile(r"\b(?:(?:79[05]0|99[05]0)X3D\d?|9900X|9950X|7945HX3D|9955HX3D)\b", re.I)
+
+
+def parks_cores(cpu_name: str) -> bool:
+    return "ryzen" in (cpu_name or "").lower() and bool(_PARKING_CPU.search(cpu_name))
 
 
 def _vram_mb_from_registry(gpu_name: str) -> int:
@@ -260,38 +283,7 @@ def detect() -> HardwareInfo:
                 pass
 
     except ImportError:
-        # wmi not available — fallback via platform + subprocess
-        info.cpu_name  = platform.processor() or "Unknown CPU"
-        info.os_name   = platform.version()
-        try:
-            result = subprocess.run(
-                ["wmic", "cpu", "get", "Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed", "/format:csv"],
-                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5
-            )
-            # wmic /format:csv sorts columns ALPHABETICALLY, not in the requested
-            # order (Node,MaxClockSpeed,Name,NumberOfCores,NumberOfLogicalProcessors),
-            # so parse the header row and map columns BY NAME instead of by position.
-            lines = [l.strip() for l in result.stdout.splitlines() if l.strip()]
-            if len(lines) >= 2:
-                header = [h.strip() for h in lines[0].split(",")]
-                idx = {name: i for i, name in enumerate(header)}
-                for line in lines[1:]:
-                    parts = line.split(",")
-                    def _col(name):
-                        i = idx.get(name, -1)
-                        return parts[i].strip() if 0 <= i < len(parts) else ""
-                    name = _col("Name")
-                    if not name:
-                        continue
-                    info.cpu_name     = name
-                    freq              = _col("MaxClockSpeed")
-                    cores             = _col("NumberOfCores")
-                    threads           = _col("NumberOfLogicalProcessors")
-                    info.cpu_freq_mhz = int(freq) if freq.isdigit() else 0
-                    info.cpu_cores    = int(cores) if cores.isdigit() else 0
-                    info.cpu_threads  = int(threads) if threads.isdigit() else info.cpu_threads
-                    break
-        except Exception: pass
+        return basic_info()        # the wmi package is missing: what the registry knows
 
     except Exception as e:
         info.cpu_name = f"Detection error: {e}"
@@ -316,9 +308,11 @@ DETECT_TIMEOUT_S = 25.0
 
 
 def basic_info() -> HardwareInfo:
-    """What is known without WMI: the Windows build and edition from the registry, the CPU from platform."""
+    """What is known without WMI: the Windows build and edition and the CPU from the registry."""
     info = HardwareInfo()
-    info.cpu_name = platform.processor() or "Unknown CPU"
+    info.cpu_name = cpu_name_from_registry() or "Unknown CPU"
+    info.cpu_threads = os.cpu_count() or 0
+    info.cpu_vendor = "AMD" if "amd" in info.cpu_name.lower() else "Intel" if "intel" in info.cpu_name.lower() else ""
     try:
         info.os_build = int((windows_build() or "0").split(".")[0])
     except ValueError:

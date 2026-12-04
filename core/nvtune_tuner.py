@@ -1862,7 +1862,7 @@ class AutoTuner:
             if q_full:
                 profile.bench = dict(profile.bench or {}, full=q_full)
             self.best_profile = profile
-            self.pm.save(profile)
+            self._save_profile(profile)
             self._persist(profile)            # what the PC boots with (Afterburner [Startup])
             # Track as last applied for startup loader
             if self.cr:
@@ -1902,6 +1902,24 @@ class AutoTuner:
         self._log(T("        Auto-Tune abgeschlossen", "        Auto-Tune Complete"))
         self._log("═══════════════════════════════════════")
         self._set_state(TunerState.DONE)
+
+    def _save_profile(self, profile) -> bool:
+        """Save what the run found. A profile file that can't be written must neither end a tune that
+        passed every test nor pass for saved: the values go into the log folder, and the log says so."""
+        try:
+            self.pm.save(profile)
+            return True
+        except OSError as e:
+            from core import safe_json
+            rescue = os.path.join(self._log_dir, f"rescue_{self.pm._safe_name(profile.name)}.json")
+            kept = safe_json.write(rescue, profile.to_dict(), backup=False)
+            self._log(CT.T(f"⚠ {e}" + (f" — die Werte liegen in {rescue} (in den Ordner profiles kopieren)" if kept else
+                                       " — die Werte stehen nur noch in diesem Protokoll"),
+                           f"⚠ {e}" + (f" — the values are in {rescue} (copy it into the profiles folder)" if kept else
+                                       " — the values are only in this log")), "error")
+            if not kept:
+                self._log(str(profile.to_dict()), "error")
+            return False
 
     def _log_summary(self, name, mode, core, mem, pwr, volt, temp, score):
         """The closing summary of a saved run, in the app's language. The tune
@@ -2208,7 +2226,7 @@ class AutoTuner:
                 pass
         r = self._srun(stress, cfg.step_test_s, cfg.max_temp_c, on_tick=tick, mode=mode)
         if self._stop.is_set():
-            return CT.PointTest(False, reason="abgebrochen")
+            return CT.PointTest(False, reason=CT.T("abgebrochen", "stopped"))
         passed = r.passed and not r.throttle_hit
         reached = True
         if passed:
@@ -3483,7 +3501,7 @@ class AutoTuner:
             profile.bench = dict(profile.bench or {}, full=full)
         profile.final_tests = self._passed_tests(curve=True)
         self.best_profile = profile
-        self.pm.save(profile)
+        self._save_profile(profile)
         self._persist(profile)                # what the PC boots with (Afterburner [Startup])
         if self.cr:
             self.cr.save_last_applied(profile.to_dict())

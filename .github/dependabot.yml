@@ -1,5 +1,6 @@
 # Monthly: newer GitHub Actions (the CI's runtime) and Python packages beyond the bounds in
-# requirements.txt — a pull request to look at, nothing is changed on its own.
+# requirements.txt — a pull request to look at, nothing is changed on its own. Never merge one on GitHub:
+# update.sig (tools/sign_update.py) has to be made again, so the change is taken over by hand.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
@@ -11,3 +12,6 @@ updates:
     schedule:
       interval: "monthly"
     open-pull-requests-limit: 3
+    # requirements.txt has wide bounds on purpose: only when a new version is outside them (a new major
+    # version) is there something to look at — without this, every new release raised the lower bound
+    versioning-strategy: "increase-if-necessary"

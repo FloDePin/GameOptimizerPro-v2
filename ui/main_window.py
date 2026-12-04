@@ -889,7 +889,7 @@ class GameOptimizerWindow(ctk.CTk):
         proceed = messagebox.askyesno(
             "Sprache wechseln / Change language",
             f"Sprache auf {lang_name} umstellen?\n"
-            f"Die App wird dafuer kurz neu gestartet.\n\n"
+            f"Die App wird dafür kurz neu gestartet.\n\n"
             f"Switch language to {lang_name}?\n"
             f"The app will restart briefly.",
             parent=self

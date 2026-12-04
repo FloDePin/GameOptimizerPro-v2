@@ -24,6 +24,24 @@ from ui.theme import (ACC, APP_BG, BORDER, BORDER2, CARD_BG, CARD_BG2, DIM, ERR,
 
 # ── text ──────────────────────────────────────────────────────────────────────
 
+def cancel_pending(widget):
+    """Cancel every after() job of a widget and everything in it — before it is destroyed. Tk keeps the jobs,
+    Python frees their functions, and the next function that gets the same address (tkinter names commands
+    after it) would be called in their place."""
+    names, stack = set(), [widget]
+    while stack:
+        w = stack.pop()
+        names.update(getattr(w, "_tclCommands", None) or ())
+        stack.extend(w.winfo_children())
+    for job in widget.tk.splitlist(widget.tk.call("after", "info")):
+        try:
+            script = widget.tk.splitlist(widget.tk.call("after", "info", job))[0]
+            if str(script).split(" ", 1)[0] in names:
+                widget.tk.call("after", "cancel", job)      # its command is deleted by the widget that made it
+        except (tk.TclError, IndexError):
+            pass
+
+
 class WrapLabel(tk.Label):
     """A label whose text wraps to the width it gets (pack/grid it with fill).
     The re-wrap waits until resizing pauses, so dragging the window stays smooth."""
@@ -47,6 +65,15 @@ class WrapLabel(tk.Label):
             except tk.TclError:
                 pass
         self._wrap_job = self.after(70, self._apply_wrap, width)
+
+    def destroy(self):
+        if self._wrap_job is not None:
+            try:
+                self.after_cancel(self._wrap_job)
+            except tk.TclError:
+                pass
+            self._wrap_job = None
+        super().destroy()
 
     def _apply_wrap(self, width):
         self._wrap_job = None
@@ -735,6 +762,10 @@ class Page(tk.Frame):
         else:
             self.body = tk.Frame(self, bg=APP_BG)
             self.body.pack(fill="both", expand=True, padx=24, pady=(0, 14))
+
+    def destroy(self):
+        cancel_pending(self)
+        super().destroy()
 
 
 # ── data display ─────────────────────────────────────────────────────────────

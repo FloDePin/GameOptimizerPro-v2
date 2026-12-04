@@ -211,7 +211,7 @@ root.destroy()
 
 # ── 6) Windows 11 only tweaks are hidden on Windows 10 (v1 greys them out) ────
 print("Windows 11 only")
-from core.optimization_score import applicable  # noqa: E402
+from core.tweak_fit import applicable  # noqa: E402
 from core.tweaks import WIN11_ONLY  # noqa: E402
 w10 = HardwareInfo(os_name="Windows 10 Pro", os_build=19045, is_win10=True)
 w11 = HardwareInfo(os_name="Windows 11 Pro", os_build=26300, is_win11=True)

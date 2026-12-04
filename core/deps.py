@@ -18,12 +18,13 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 REQUIREMENTS = BASE / "requirements.txt"
 SETUP_LOG = BASE / "logs" / "setup.log"
-MIN_PYTHON = (3, 10)
+MIN_PYTHON = (3, 11)                 # Pillow 13 needs it; 3.10 gets no security fixes any more
 
 # distribution name (lower case) -> import name, where they differ
 _IMPORT_NAME = {"nvidia-ml-py": "pynvml", "pillow": "PIL", "pywin32": "pythoncom"}
@@ -69,8 +70,8 @@ def import_name(dist: str) -> str:
     return _IMPORT_NAME.get(dist.lower(), dist.lower().replace("-", "_"))
 
 
-def missing(path=REQUIREMENTS) -> list[str]:
-    """pip specs of the requirements that are not importable or older than required."""
+def missing(path=REQUIREMENTS, absent_only: bool = False) -> list[str]:
+    """pip specs of the requirements that are not importable or (absent_only: False) older than required."""
     import importlib.util
     out = []
     for spec, dist, minver in requirements(path):
@@ -80,6 +81,8 @@ def missing(path=REQUIREMENTS) -> list[str]:
             found = False
         if not found:
             out.append(spec)
+            continue
+        if absent_only:
             continue
         have = _installed_version(dist) if minver else None
         if have and _vtuple(have) < _vtuple(minver):
@@ -204,6 +207,13 @@ def _write_log(text: str):
         pass
 
 
+def _tried_today() -> bool:
+    try:
+        return time.time() - SETUP_LOG.stat().st_mtime < 24 * 3600
+    except OSError:
+        return False
+
+
 def _message(text: str, error: bool = True):
     try:
         import ctypes
@@ -277,6 +287,11 @@ def ensure(gui: bool = True) -> bool:
     specs = missing()
     if not specs:
         return True
+    # Everything is there, only a newer version is wanted (an update raised a lower bound): worth one try
+    # a day, but no reason not to start — offline the app would not open any more
+    optional = not missing(absent_only=True)
+    if optional and _tried_today():
+        return True
     if gui:
         ok, out = _gui_install(specs)
     else:
@@ -292,6 +307,8 @@ def ensure(gui: bool = True) -> bool:
         if not gui:
             print(_t("Fertig — alle Komponenten sind installiert.", "Done — all components are installed."))
         return True
+    if not missing(absent_only=True):
+        return True                      # still the older versions: they work, tried again tomorrow
     text = (explain(out) if not ok else
             _t("Installiert, aber nicht gefunden: ", "Installed, but not found: ") + ", ".join(still))
     text += "\n\n" + _t("Details: ", "Details: ") + str(SETUP_LOG)

@@ -103,9 +103,14 @@ class UpdateFlow:
                                        f"Up to date — build {res['local'].build}."), "success")
             return
         if st == "error":
-            self._status(on_status, res.get("msg") or tr("Update fehlgeschlagen.", "Update failed."), "error")
-            if manual:
-                messagebox.showwarning("GameOptimizerPro", res.get("msg") or "Update", parent=self.w)
+            msg = res.get("msg") or tr("Update fehlgeschlagen.", "Update failed.")
+            self._status(on_status, msg.split("\n", 1)[0], "error")
+            # a refused signature is worth a window even after the automatic check — once per build
+            unsigned = isinstance(msg, updater.UnsignedUpdate) and app_settings.get("update_unsigned") != remote.build
+            if unsigned:
+                app_settings.set("update_unsigned", remote.build)
+            if manual or unsigned:
+                messagebox.showwarning("GameOptimizerPro", msg, parent=self.w)
             return
         if not manual and app_settings.get("update_declined") == remote.build:
             self._status(on_status, tr(f"Build {remote.build} verfügbar.", f"Build {remote.build} available."))

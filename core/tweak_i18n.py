@@ -19,7 +19,9 @@ TWEAK_DESC_EN: dict[str, str] = {
     "remove_bloatware":
         "Removes Microsoft's preinstalled extras and the bundled games: Candy Crush & co., Solitaire, News, Weather, Clipchamp, To Do, Feedback Hub, Paint 3D, Mixed Reality and more — the provisioned packages too, so feature updates don't reinstall them. Deliberately not: apps many people install themselves (Spotify, Netflix, Disney+, TikTok, Instagram, Facebook, X), Media Player (Windows 11's default player) and Get Help (the troubleshooters run through it) — remove those one by one on the Apps page if you like.",
     "disable_telemetry":
-        "Disables all Windows telemetry services (DiagTrack, dmwappushservice). Recommended for everyone.",
+        "Turns the telemetry services off (DiagTrack, dmwappushservice) and sets the diagnostic data to the lowest level "
+        "by policy. Honest note: only Enterprise and Education know 'off'; Home and Pro use 'required diagnostic data' "
+        "instead.",
     "disable_activity_history":
         "Disables Windows Timeline. Windows no longer records which apps and files you opened.",
     "disable_advertising_id":
@@ -32,8 +34,6 @@ TWEAK_DESC_EN: dict[str, str] = {
         "energy diagnostics. Tasks this Windows doesn't have are skipped; revert switches them back on.",
     "ultimate_performance":
         "Enables the Ultimate Performance power plan. CPU cores are no longer throttled, and on mains power the screen never turns off and the PC never goes to sleep. Increases power draw. (Creates the plan only once — each apply used to add another copy; extra copies are removed.)",
-    "disable_hpet":
-        "Disables the High Precision Event Timer. Reduces system latency and improves frame times in games.",
     "timer_resolution":
         "Since Windows 10 2004 a finer timer resolution (e.g. 0.5 ms instead of 15.6 ms) only applies to the "
         "program that requests it, and Windows 11 ignores it for minimized windows. This value brings back "
@@ -60,26 +60,30 @@ TWEAK_DESC_EN: dict[str, str] = {
         "Enables Windows Game Mode. Prioritises CPU/GPU for the active game and blocks Windows Update restarts.",
     "disable_game_bar":
         "Disables Xbox Game Bar (Win+G). Prevents background load. Game Mode stays active.",
-    "cpu_priority_games":
-        "Sets Win32PrioritySeparation to 26. Windows gives active games significantly more CPU time.",
     "mmcss_gaming":
         "Sets the MMCSS category of the 'Games' task to High: threads that register with Windows as a game task "
         "run at priority 23–26 instead of 16–22. Honest note: only some games and programs do that; the values "
         "'GPU Priority' and 'Priority' often set along with it are not read by Windows for this, per Microsoft "
         "(GPU Priority is not used, Priority always counts as 2 with High).",
     "disable_fullscreen_opt":
-        "Disables Windows Fullscreen Optimizations globally. Forces true fullscreen for lower input lag.",
+        "Turns fullscreen optimizations off for every game: DirectX 9 to 11 games run in classic exclusive fullscreen "
+        "again. Honest note: Microsoft measured equal performance with and without for almost all players — only "
+        "useful when an older game stutters in fullscreen. Drawbacks: Alt+Tab takes longer, overlays such as the Game "
+        "Bar are missing in fullscreen. For a single game better through the game profiles.",
     "disable_wu_gaming":
         "Windows no longer downloads and installs updates by itself, it only tells you that there are some — for good, not just while gaming. No restarts or downloads mid-game, but security updates only come when you start them yourself under Settings → Windows Update. Only if you do that regularly. (Windows already avoids restarts during active hours.)",
     "disable_bg_throttle":
         "Store apps no longer keep running in the background (Windows' 'Let apps run in the background' switch for your user, Home included). Saves a little memory and CPU time. Consequence: closed Store apps such as WhatsApp, Phone Link or Mail don't report new messages. Windows throttling processes is a different tweak ('Disable Power Throttling'). The same as a policy for every user (Pro only): 'Don't Let Store Apps Run in the Background' — one of the two is enough.",
     "enable_msi_mode":
-        "Enables Message Signaled Interrupts for the GPU. Reduces interrupt latency. Reboot required.",
+        "The graphics card signals through Message Signaled Interrupts instead of the old interrupt line that several "
+        "devices can share. Honest note: on current cards the driver already sets this itself (see Diagnose → "
+        "Interrupts). Takes effect after a restart. Revert only changes what the tweak set.",
     "enable_hags":
         "Hands GPU scheduling directly to the hardware. Less CPU overhead and lower input lag. Needs RTX 2000+ or RX 5000+; DLSS Frame Generation requires it. Revert puts back the state from before (not set before: Windows decides again).",
     "clear_shader_cache":
         "Clears the NVIDIA/AMD shader cache (one-time action). Only after driver updates or on graphics "
-        "glitches — every game then rebuilds its shaders (the first minutes stutter).",
+        "glitches — every game then rebuilds its shaders (the first minutes stutter). Shaders that a store "
+        "delivered ready-made (Advanced Shader Delivery) may be gone then as well.",
     "windowed_game_optimizations":
         "Turns on Windows' 'Optimizations for windowed games' (Settings → System → Display → Graphics): "
         "DirectX 10/11 games in a window or borderless window use the modern flip model instead of the old "
@@ -90,12 +94,18 @@ TWEAK_DESC_EN: dict[str, str] = {
         "don't trigger a false driver reset (TDR) under load. NOT an FPS boost — only prevents "
         "needless timeouts/freezes. Reversible.",
     "disable_nagle":
-        "Disables Nagle's algorithm on all network adapters. Less latency in online games, a noticeable ping difference.",
+        "Small TCP packets are sent and acknowledged at once instead of being collected for a moment. Honest note: this "
+        "only helps games that send over TCP and don't set it themselves; most online games use UDP, nothing changes "
+        "there. The ping itself does not get lower.",
     "disable_lso":
-        "Disables Large Send Offload on active adapters. Helps with unstable ping in online games.",
+        "With LSO the network adapter splits large transfers into packets itself. The tweak gives that back to the CPU. "
+        "Honest note: it only concerns large uploads and only helps with adapters whose driver drops out with it; "
+        "otherwise it costs a little CPU time. The network is gone for a moment while switching. Revert turns LSO on "
+        "only where it was on before.",
     "disable_network_throttle":
-        "Disables network throttling under high CPU load. Gives the network stack top priority. Also sets "
-        "SystemResponsiveness to 10 (the lowest value Windows accepts).",
+        "While a program plays sound or video, Windows limits the other network packets (default: 10 per millisecond). "
+        "The tweak lifts that limit. Honest note: you only notice it with very many packets, such as fast downloads next "
+        "to the game. Also sets SystemResponsiveness to 10 (the lowest value Windows accepts).",
     "dns_cloudflare":
         "Sets DNS to Cloudflare — IPv4 (1.1.1.1 / 1.0.0.1) and IPv6 (2606:4700:4700::1111 / ::1001), on the physical network adapters only (VPN and virtual adapters stay as they are). One of the fastest and most privacy-friendly DNS services.",
     "dns_google":
@@ -117,7 +127,7 @@ TWEAK_DESC_EN: dict[str, str] = {
     "w11_disable_snap_suggest":
         "Disables the automatic snap layout popup when hovering the maximise button.",
     "power_balanced":
-        "Sets the power plan to Balanced (Windows default). Alternative to High Performance and Ultimate Performance — only one plan can be active. AMD's recommendation for X3D CPUs.",
+        "Sets the power plan to Balanced (Windows default). Alternative to High Performance and Ultimate Performance — only one plan can be active. AMD's requirement for Ryzen with two chiplets (7900X3D, 7950X3D, 9900X, 9950X and their X3D versions) — core parking doesn't work otherwise.",
     "power_high":
         "Enables High Performance. A good balance between performance and power draw; on mains power the screen never turns off and the PC never goes to sleep. (Alternative to Ultimate Performance and Balanced — only one plan can be active.)",
     "disable_usb_suspend":
@@ -131,7 +141,8 @@ TWEAK_DESC_EN: dict[str, str] = {
     "disable_nahimic":
         "Disables Nahimic audio (preinstalled on MSI boards and gaming laptops). Causes CPU spikes and audio artefacts. Safe if unused.",
     "disable_audio_ducking":
-        "Prevents Windows from lowering other sounds during calls/communication. Often annoying when gaming with Discord.",
+        "Keeps Windows from lowering other sounds during calls / voice chat — otherwise the game and music get "
+        "quieter whenever somebody talks.",
     # v2.1 additions
     "disable_power_throttling":
         "Prevents Windows from throttling processes to save power. Useful for games whose side-processes would otherwise be throttled.",
@@ -158,7 +169,7 @@ TWEAK_DESC_EN: dict[str, str] = {
     "show_hidden_files":
         "Shows hidden files and folders in Explorer. Handy for cleaning up and editing app configs stored in hidden folders.",
     "disable_mpo":
-        "Disables Multiplane Overlay (registry OverlayTestMode=5). A well-known fix for screen flickering and micro-stutter, especially on NVIDIA + multi-monitor. NOTE: recent drivers have largely fixed MPO bugs — only enable this if you actually have flicker/stutter problems. Needs a reboot.",
+        "Disables Multiplane Overlay (registry OverlayTestMode=5). A well-known fix for screen flickering and micro-stutter, especially on NVIDIA + multi-monitor. NOTE: recent drivers have largely fixed MPO bugs — only enable this if you actually have flicker/stutter problems. Microsoft doesn't document the switch, and since Windows 11 24H2 reports differ on whether it still works everywhere: if nothing changes after the restart, revert it.",
     "disable_wpbt":
         "Prevents firmware/motherboard from injecting programs into Windows at boot (WPBT). Blocks vendor-preinstalled background software at the UEFI level. Safe, reversible.",
     "disable_storage_sense":
@@ -180,11 +191,11 @@ TWEAK_DESC_EN: dict[str, str] = {
     "power_sleep_off":
         "Disables system sleep entirely (every power plan, mains and battery) — the PC no longer suspends after being idle. Recommended for desktops that should keep running in the background (downloads, servers). Revert puts back each plan's values from before.",
     "power_cpu_min_100":
-        "Sets the minimum CPU state to 100% (every power plan), so the CPU never clocks down. Removes the brief ramp-up delay coming out of idle — good for consistent FPS, but raises idle power draw and temperature. Revert puts back each plan's values from before.",
+        "Sets the minimum CPU state to 100% (every power plan), so the CPU never clocks down. Saves the brief ramp-up delay coming out of idle, but raises idle power draw and temperature. Honest note: in games the CPU clocks up anyway, you rarely notice anything there. Revert puts back each plan's values from before.",
     "power_cpu_max_100":
         "Makes sure Windows never artificially caps the CPU. Relevant on laptops and systems with an aggressive thermal policy. 100% is also the Windows default — so there is honestly nothing to revert here.",
     "amd_disable_ulps":
-        "AMD only: disables Ultra Low Power State. ULPS puts idle GPUs into an extreme power-saving mode and can cause stutter on wake-up. Worth disabling even on a single GPU.",
+        "AMD only: ULPS puts a graphics card to sleep that has nothing to do — meant for the second card in a PC with two AMD cards; waking up can stutter. Honest note: with a single card usually nothing changes.",
     'enable_long_paths':
         "Allows file paths longer than 260 characters. Prevents 'path too long' errors with deep folder structures, game mods, Node projects etc.",
     'numlock_on_startup':
@@ -234,7 +245,7 @@ TWEAK_DESC_EN: dict[str, str] = {
         "stream, better leave it on. Only settings the driver itself offers are changed; revert puts the "
         "previous value back. Takes effect after a restart.",
     'mmcss_audio_profile':
-        "Sets the MMCSS task 'Audio' to latency-sensitive with high scheduling priority — fewer crackles and dropouts under CPU load.",
+        "Sets the MMCSS task 'Audio' to latency-sensitive with high scheduling priority. Can help against crackles and dropouts under CPU load — for programs that register their sound with Windows under that name.",
     'audio_service_priority':
         "Sets SystemResponsiveness to 10 — MMCSS only keeps 10 % instead of 20 % of CPU time free for background tasks, so audio and games get more. Against dropouts while gaming + streaming. Honest note: 10 is the minimum — lower values (often recommended: 0) are treated like the default 20, per Microsoft. ('Network Throttling Index' uses the same value — it's only reset once neither tweak needs it.)",
     # ── Round 45 ──────────────────────────────────────────────────────────────
@@ -396,7 +407,7 @@ PRESET_DESC_EN: dict[str, str] = {
     "tier_hard":
         "Maximum: Medium + aggressive debloat (Xbox apps, Copilot, Recall, OneDrive), full performance/network/audio tweaks, Win11 classic UI. For advanced users — best to create a restore point first (Settings).",
     "gaming":
-        "Optimises for maximum FPS and minimal input lag. Disables Xbox Game Bar, enables Ultimate Performance plan, HAGS, CPU priority, mouse accel off.",
+        "Optimises for maximum FPS and minimal input lag. Disables Xbox Game Bar, enables Ultimate Performance plan, HAGS, mouse acceleration off.",
     "privacy":
         "Disables all Microsoft telemetry services, tracking, advertising ID, activity history, Copilot and Recall.",
     "debloat":

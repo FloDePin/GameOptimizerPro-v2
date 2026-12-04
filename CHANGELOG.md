@@ -147,7 +147,18 @@ named by version only.
   removes apps, *Hard* has one background-apps tweak. A warning when the app runs under another administrator
   account; the launcher starts from a folder with an apostrophe; the status check counts an empty answer as an
   error; requirements with upper bounds; CI on current actions with a Windows job — 111 tweaks.
-- 2103 checks in 52 suites, all green.
+- **Audit 2026-12-04** — the whole project audited twice, every finding fixed. **Updates are signed:** the app installs
+  one only when the developer's signature fits every file (the key is not on GitHub). The cleaner never follows a
+  junction or symbolic link out of a temp folder (files elsewhere could have been deleted). *Revert* puts back what
+  was there before the tweak — registry values, service start types, the power plan — instead of Windows' default,
+  and covers everything the tweak wrote. Two tweaks retired: *Disable HPET* (it set boot timer options meant for
+  debugging) and *CPU Priority for Games* (a wrong number: long, fixed time slices); *Clean up leftovers* removes what
+  they set. Graphics card interrupts and LSO are noted per device. On Ryzen CPUs with two chiplets the presets leave
+  the power plan and the Xbox Game Bar alone (AMD's core parking needs them) and the health report says what is
+  missing. Profiles: a file that can't be written is reported instead of lost, an existing name asks first; a crash
+  flag damaged by the crash itself still counts. 3DMark results are found when OneDrive moved Documents; a package
+  that can't be updated no longer keeps the app from starting. Needs Python 3.11 — 109 tweaks.
+- 2217 checks in 53 suites, all green.
 
 <details>
 <summary><b>Development log — rounds 8–33</b> (one or two lines per round)</summary>

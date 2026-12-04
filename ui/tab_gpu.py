@@ -1504,7 +1504,10 @@ class GpuTunerTab(Page):
         if not sel:
             return messagebox.showwarning(tr("Profile", "Profiles"),
                                           tr("Bitte zuerst ein Profil auswählen.", "Select a profile first."))
-        p = self.pm.derate(sel[0])
+        try:
+            p = self.pm.derate(sel[0])
+        except OSError as e:
+            return messagebox.showerror(tr("Entschärfen", "Make safer"), str(e))
         if p is None:
             return messagebox.showerror(tr("Entschärfen", "Make safer"),
                                         tr("Profil nicht gefunden.", "Profile not found."))
@@ -1744,7 +1747,10 @@ class GpuTunerTab(Page):
         if not sel: return
         p = self.pm.load(sel[0])
         if p:
-            self.pm.set_tray_default(p)
+            try:
+                self.pm.set_tray_default(p)
+            except OSError as e:
+                return messagebox.showerror(tr("Profile", "Profiles"), str(e))
             messagebox.showinfo("OK", tr(f"„{p.name}“ ist jetzt der Tray-Standard.",
                                          f"'{p.name}' is the tray default now."))
 
@@ -1805,10 +1811,25 @@ class GpuTunerTab(Page):
     def _manual_save(self):
         name = ctk.CTkInputDialog(title=tr("Profil speichern", "Save profile"),
                                   text=tr("Name des Profils:", "Profile name:")).get_input()
+        name = (name or "").strip()
         if not name: return
+        if name.startswith("__"):
+            return messagebox.showwarning(tr("Profil speichern", "Save profile"),
+                                          tr("Der Name darf nicht mit „__“ beginnen.", "The name must not start with '__'."))
+        # a name that exists: a tuned profile was replaced by two slider values without a word
+        if self.pm.exists(name) and not messagebox.askyesno(
+                tr("Profil speichern", "Save profile"),
+                tr(f"„{name}“ gibt es schon — mit den Werten von den Reglern ersetzen?",
+                   f"'{name}' already exists — replace it with the values of the sliders?"),
+                icon="warning", default="no"):
+            return
         p = TuneProfile(name=name, core_offset_mhz=self.v_m_core.get(),
                         mem_offset_mhz=self.v_m_mem.get(),
                         power_limit_pct=self.v_m_pwr.get(), notes="Manual",
                         created_at=datetime.now().isoformat())
-        self.pm.save(p); self._refresh_profiles()
+        try:
+            self.pm.save(p)
+        except OSError as e:
+            return messagebox.showerror(tr("Profil speichern", "Save profile"), str(e))
+        self._refresh_profiles()
         messagebox.showinfo(tr("Gespeichert", "Saved"), tr(f"„{name}“ gespeichert.", f"'{name}' saved."))

@@ -6,12 +6,14 @@ integer in build.json (raised with every update). At start-up — when the user
 leaves "check for updates" on — the app compares it with build.json on GitHub:
 
   * zip install: download the repository zip, unpack it to logs/update/ and
-    check it; the user is asked to restart. tools/apply_update.py (from the new
+    check it, including the maintainer's signature over every file
+    (core/update_sign.py); the user is asked to restart. tools/apply_update.py (from the new
     version) then waits until the app has exited, backs up every file it
     replaces (logs/update_backup_<build>/), copies the new files, removes app
     code that no longer exists and starts the app again. Answering "later"
     leaves it pending: the next start applies it before anything else runs.
-  * git checkout (a .git folder): `git pull --ff-only`, only on a clean tree.
+  * git checkout (a .git folder): fetch, check the signature of the fetched
+    commit, then `merge --ff-only` — only on a clean tree.
 
 logs/ and profiles/ (the user's data) are never touched.
 """
@@ -30,6 +32,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
+from core import update_sign
 from core.i18n import tr as _tr
 
 REPO = "FloDePin/GameOptimizerPro-v2"
@@ -108,14 +111,41 @@ def git_clean(base: Path = BASE) -> Optional[bool]:
     return not r.stdout.strip()
 
 
+class UnsignedUpdate(str):
+    """The message of an update that was refused because of its signature (the app shows it once per
+    build, also after the automatic check)."""
+
+
+def unsigned_text(reason) -> UnsignedUpdate:
+    return UnsignedUpdate(_tr(f"Update NICHT installiert — es ist nicht echt signiert: {reason}.\n\nDeine installierte Version "
+               f"läuft unverändert weiter. Im Zweifel abwarten; von Hand herunterladen nur, wenn du sicher bist, "
+               f"dass es vom Entwickler kommt.",
+               f"Update NOT installed — its signature is not valid: {reason}.\n\nYour installed version keeps "
+               f"running unchanged. When in doubt, wait; download it by hand only when you are sure that it comes "
+               f"from the developer."))
+
+
 def git_pull(base: Path = BASE) -> tuple[bool, str]:
+    """`git pull --ff-only` in three steps: nothing of the fetched commit reaches the folder before its
+    signature is checked."""
+    def git(*args, timeout=30):
+        r = subprocess.run(["git", "-C", str(base), *args], capture_output=True, timeout=timeout,
+                           creationflags=_no_window())
+        if r.returncode:
+            raise OSError((r.stderr or r.stdout).decode("utf-8", "replace").strip()[-600:] or f"git {args[0]}")
+        return r.stdout
     try:
-        r = subprocess.run(["git", "-C", str(base), "pull", "--ff-only"], capture_output=True, text=True,
-                           timeout=120, creationflags=_no_window())
+        git("fetch", "--quiet", timeout=120)
+        commit = git("rev-parse", "--verify", "@{upstream}^{commit}").decode().strip()
+        info = parse_build(git("show", f"{commit}:build.json").decode("utf-8", "replace"))
+        if info is None:
+            return False, _tr("Update unvollständig (build.json fehlt)", "Update incomplete (build.json missing)")
+        update_sign.verify_zip(git("archive", "--format=zip", commit, timeout=60), info.build)
+        return True, git("merge", "--ff-only", commit, timeout=60).decode("utf-8", "replace").strip()[-600:]
+    except update_sign.SignatureError as e:
+        return False, unsigned_text(e)
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)
-    out = (r.stdout or "") + (r.stderr or "")
-    return r.returncode == 0, out.strip()[-600:]
 
 
 # ── zip install ──────────────────────────────────────────────────────────────
@@ -132,8 +162,8 @@ def _safe_extract(zf: zipfile.ZipFile, dest: Path):
 
 def download_and_stage(remote: BuildInfo, progress: Optional[Callable[[str], None]] = None,
                        base: Path = BASE, fetch: Callable[[str, float], bytes] = _get) -> tuple[bool, str]:
-    """Download the release, unpack it to logs/update/new and check it.
-    -> (ok, message); ok writes logs/update/pending.json."""
+    """Download the release, unpack it to logs/update/new and check it (complete, the offered build,
+    signed by the maintainer). -> (ok, message); ok writes logs/update/pending.json."""
     staging = base / "logs" / "update"
     try:
         if progress:
@@ -158,23 +188,35 @@ def download_and_stage(remote: BuildInfo, progress: Optional[Callable[[str], Non
             return False, _tr("Update unvollständig (Programmdateien fehlen)", "Update incomplete (program files missing)")
         if got.build != remote.build:
             return False, _tr(f"Update passt nicht (Build {got.build} statt {remote.build})", f"Update does not match (build {got.build} instead of {remote.build})")
+        update_sign.verify_tree(root, got.build)
         (staging / "pending.json").write_text(json.dumps({"build": got.build, "date": got.date,
                                                           "notes": got.notes, "dir": str(root)}),
                                               encoding="utf-8")
-        return True, f"Build {got.build} bereit"
+        return True, _tr(f"Build {got.build} bereit", f"Build {got.build} ready")
+    except update_sign.SignatureError as e:
+        shutil.rmtree(staging, ignore_errors=True)
+        return False, unsigned_text(e)
     except (urllib.error.URLError, OSError, zipfile.BadZipFile, ValueError) as e:
         return False, _tr(f"Update-Download fehlgeschlagen: {e}", f"Update download failed: {e}")
 
 
 def pending(base: Path = BASE) -> Optional[dict]:
-    """The downloaded, not yet installed update — only if it is newer and complete."""
+    """The downloaded, not yet installed update — only if it is newer, complete, below logs/update and
+    (checked again: it may have been lying there for days) signed."""
     marker = base / "logs" / "update" / "pending.json"
     try:
         d = json.loads(marker.read_text(encoding="utf-8"))
-        build, root = int(d["build"]), Path(d["dir"])
+        build, root = int(d["build"]), Path(d["dir"]).resolve()
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    if build <= local_build(base).build or not (root / "tools" / "apply_update.py").exists():
+    ok = build > local_build(base).build and (root / "tools" / "apply_update.py").exists() and \
+        (base / "logs" / "update").resolve() in root.parents
+    if ok:
+        try:
+            update_sign.verify_tree(root, build)
+        except update_sign.SignatureError:
+            ok = False
+    if not ok:
         clear_pending(base)
         return None
     return d

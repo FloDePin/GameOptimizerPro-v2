@@ -17,3 +17,8 @@ ENV/
 
 # Private notes (detailed changelog, test guide) — never published
 privat/
+
+# Local only: backups, archived files, the command overview
+_backup/
+_archiv/
+KOMMANDOS.html

@@ -300,6 +300,8 @@ def remove(exe: str) -> bool:
     except PermissionError:
         raise GameProfileError(_tr("Keine Berechtigung — die App braucht Administratorrechte.",
                                    "No permission — the app needs administrator rights."))
+    except OSError as e:
+        raise GameProfileError(_tr(f"Windows hat das Zurücksetzen abgelehnt: {e}", f"Windows refused the removal: {e}"))
     return True
 
 

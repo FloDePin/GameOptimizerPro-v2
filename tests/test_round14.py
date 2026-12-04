@@ -164,14 +164,20 @@ check(lb.build >= 14 and lb.date and lb.notes and lb.notes_en,
 check(UP.is_git_checkout(Path(ROOT)) and UP.git_clean(Path(ROOT)) in (True, False), "git checkout recognised")
 
 
+import signing_test_key                     # the updates of these tests are signed with a test key
+signing_test_key.use()
+
+
 def make_zip(build, extra=None, top="GameOptimizerPro-v2-main/"):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
-        z.writestr(top + "GameOptimizerPro.py", "# new app\n")
-        z.writestr(top + "build.json", json.dumps({"build": build, "date": "2026-10-03", "notes": "neu"}))
-        z.writestr(top + "tools/apply_update.py", open(os.path.join(ROOT, "tools", "apply_update.py"),
-                                                       encoding="utf-8").read())
-        z.writestr(top + "core/new_module.py", "X = 1\n")
+        files = {"GameOptimizerPro.py": b"# new app\n",
+                 "build.json": json.dumps({"build": build, "date": "2026-10-03", "notes": "neu"}).encode(),
+                 "tools/apply_update.py": open(os.path.join(ROOT, "tools", "apply_update.py"), "rb").read(),
+                 "core/new_module.py": b"X = 1\n"}
+        files["update.sig"] = signing_test_key.sign(files).encode()
+        for name, data in files.items():
+            z.writestr(top + name, data)
         for name, data in (extra or {}).items():
             z.writestr(name, data)
     return buf.getvalue()

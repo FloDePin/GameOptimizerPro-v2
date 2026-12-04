@@ -5,15 +5,10 @@ Schreibt "last_stable" Profil vor jedem Tuning-Schritt.
 Beim nächsten Start: prüft ob letzter Run gecrasht ist → lädt letztes stabiles Profil.
 """
 
-import os, json, subprocess
+import os, json, subprocess, time
 from pathlib import Path
 from datetime import datetime
 from typing import Optional
-
-
-CRASH_FLAG_FILE = "logs/.crash_flag"
-LAST_STABLE_FILE = "logs/.last_stable_profile.json"
-LAST_APPLIED_FILE = "logs/.last_applied_profile.json"
 
 
 class CrashRecovery:
@@ -27,29 +22,37 @@ class CrashRecovery:
     # ── Flag management ───────────────────────────────────────────────────────
 
     def set_tuning_active(self, profile_data: dict):
-        """Call before each tuning step. Marks tuning in progress."""
-        self._crash_flag.write_text(json.dumps({
-            "ts": datetime.now().isoformat(),
-            "profile": profile_data
-        }), encoding="utf-8")
+        """Call before each tuning step. Marks tuning in progress. On disk (flushed) before the step
+        starts: this file is read after the PC froze in exactly this step."""
+        from core import safe_json
+        safe_json.write(self._crash_flag, {"ts": datetime.now().isoformat(), "profile": profile_data},
+                        indent=None, backup=False)
 
     def clear_tuning_flag(self):
         """Call after successful step or on clean exit."""
-        if self._crash_flag.exists():
-            self._crash_flag.unlink()
+        for wait in (0.0, 0.1, 0.3):             # a virus scanner lets go within moments
+            if wait:
+                time.sleep(wait)
+            try:
+                self._crash_flag.unlink(missing_ok=True)
+                return
+            except OSError:
+                continue
 
     def crashed_last_run(self) -> Optional[dict]:
         """
-        Returns the profile that was active when last crash happened,
-        or None if last run was clean.
+        Returns the profile that was active when last crash happened ({} = there was a crash, but the
+        flag file is damaged), or None if last run was clean.
         """
         if not self._crash_flag.exists():
             return None
         try:
-            data = json.loads(self._crash_flag.read_text(encoding="utf-8"))
-            return data.get("profile")
+            p = json.loads(self._crash_flag.read_text(encoding="utf-8")).get("profile")
         except Exception:
-            return None
+            # the flag is there, so a step was running: a hard crash can leave the file empty or full
+            # of zeros — that used to read as "no crash", at exactly the crash it was made for
+            return {}
+        return p if isinstance(p, dict) else {}
 
     # ── Stable profile tracking ───────────────────────────────────────────────
 
@@ -134,25 +137,3 @@ class CrashRecovery:
         except Exception:
             return False
 
-    def get_tdr_count_since(self, seconds_back: int = 300) -> int:
-        """Returns number of TDR events in last N seconds."""
-        if os.name != "nt":
-            return 0
-        try:
-            ps_cmd = (
-                f"$cutoff = (Get-Date).AddSeconds(-{seconds_back}); "
-                f"$events = Get-WinEvent -FilterHashtable "
-                f"@{{LogName='System'; Id=4101; StartTime=$cutoff}} "
-                f"-ErrorAction SilentlyContinue; "
-                f"if ($events) {{ $events.Count }} else {{ 0 }}"
-            )
-            result = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-NonInteractive",
-                 "-ExecutionPolicy", "Bypass", "-Command", ps_cmd],
-                capture_output=True, text=True, timeout=10,
-                creationflags=subprocess.CREATE_NO_WINDOW
-            )
-            txt = result.stdout.strip()
-            return int(txt) if txt.isdigit() else 0
-        except Exception:
-            return 0

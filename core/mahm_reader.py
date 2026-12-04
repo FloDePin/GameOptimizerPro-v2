@@ -295,7 +295,7 @@ class MAHMReader:
                 size = int(mbi.RegionSize)
             self._handle, self._view, self._view_size = h, view, size
             if size < MAHM_HEADER_SIZE:
-                self._error = f"MAHM-Section zu klein ({size} Bytes)"
+                self._error = _tr(f"MAHM-Section zu klein ({size} Bytes)", f"MAHM section too small ({size} bytes)")
                 self._release()
                 return
             sig = struct.unpack_from("<I", self._bytes(4))[0]
@@ -414,8 +414,8 @@ class MAHMReader:
             if (not MAHM_MIN_HEADER_SIZE <= hdr_size <= 4096
                     or not MAHM_ENTRY_V1_SIZE <= entry_size <= MAHM_MAX_ENTRY_SIZE
                     or n_entries > MAHM_MAX_SOURCES):
-                self._error = (f"MAHM-Header unplausibel (header={hdr_size}, "
-                               f"entry={entry_size}, entries={n_entries})")
+                self._error = _tr("MAHM-Header unplausibel", "MAHM header implausible") + (
+                    f" (header={hdr_size}, entry={entry_size}, entries={n_entries})")
                 return data
 
             raw = self._bytes(hdr_size + n_entries * entry_size)

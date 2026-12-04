@@ -18,6 +18,7 @@ import time
 import fnmatch
 import glob
 import os
+import stat
 import subprocess
 from dataclasses import dataclass, field
 from core.i18n import tr as _tr
@@ -162,7 +163,7 @@ def get_deep_targets(keys) -> list[CleanTarget]:
         if pd:
             add("logs", _tr("Fehlerberichte (Warteschlange)", "Error reports (queue)"),
                 os.path.join(pd, "Microsoft", "Windows", "WER", "ReportQueue"))
-            add("logs", "Fehlerberichte (Archiv)",
+            add("logs", _tr("Fehlerberichte (Archiv)", "Error reports (archive)"),
                 os.path.join(pd, "Microsoft", "Windows", "WER", "ReportArchive"))
     return out
 
@@ -194,10 +195,36 @@ def _is_safe(path: str, key: str = "") -> bool:
     return bool(segments) and segments[-1] in _DEEP_OK.get(key, ())
 
 
+def _is_link(entry) -> bool:
+    """A junction, symlink or mount point: what it shows lives somewhere else. Unreadable counts as one."""
+    try:
+        return bool(entry.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    except (OSError, AttributeError):
+        return entry.is_symlink() or os.name == "nt"
+
+
+def _walk(top: str):
+    """(folder, file names), the deepest folders first — and never through a junction: os.walk follows them
+    on Windows, and cleaning would then delete files outside the folder. The folder itself may be one (a
+    temp folder moved to another drive)."""
+    files, dirs = [], []
+    try:
+        with os.scandir(top) as it:
+            for e in it:
+                if _is_link(e):
+                    continue
+                (dirs if e.is_dir(follow_symlinks=False) else files).append(e.name)
+    except OSError:
+        return
+    for d in dirs:
+        yield from _walk(os.path.join(top, d))
+    yield top, files
+
+
 def _files(t: CleanTarget):
     now = time.time()
     if t.recursive:
-        for root, _dirs, files in os.walk(t.path, topdown=False):
+        for root, files in _walk(t.path):
             for f in files:
                 if (fnmatch.fnmatch(f.lower(), t.pattern.lower())
                         and _old_enough(os.path.join(root, f), t.min_age_h, now)):
@@ -266,7 +293,7 @@ def clean(targets: list[CleanTarget] | None = None) -> CleanResult:
                     res.errors += 1           # in Benutzung / Zugriff verweigert
             if t.recursive:
                 # geleerte Unterordner entfernen, aber NIE das Ziel-Wurzelverzeichnis
-                for root, dirs, _files_ in os.walk(t.path, topdown=False):
+                for root, _names in _walk(t.path):
                     if os.path.normpath(root) != os.path.normpath(t.path):
                         try:
                             os.rmdir(root)

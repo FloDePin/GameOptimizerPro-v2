@@ -47,8 +47,7 @@ EXTERNAL = {"KFMBlockOptIn": "OneDrive", "NVLatency": "NVIDIA-Treiber", "EnableU
 # Store apps whose own policy values tweaks set: their install folders are searched too
 _APP_PACKAGES = ("Microsoft.Paint", "Microsoft.WindowsNotepad")
 # status checks that need administrator rights (they fail in a run without them)
-ADMIN_ONLY = {"remove_xbox", "remove_bloatware", "remove_m365_copilot_devhome", "disable_hpet",
-              "disable_reserved_storage"}
+ADMIN_ONLY = {"remove_xbox", "remove_bloatware", "remove_m365_copilot_devhome", "disable_reserved_storage"}
 
 
 def _ps(script: str, timeout: int = 180) -> str:

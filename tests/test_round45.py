@@ -46,7 +46,7 @@ I18N._current_lang = "de"
 from core import app_removal as AR  # noqa: E402
 from core import hardware  # noqa: E402
 from core import health_report as HR  # noqa: E402
-from core import optimization_score as OS  # noqa: E402
+from core import optimization_score as OS, tweak_fit as TF  # noqa: E402
 from core import tweak_presets as TP  # noqa: E402
 from core import winget_installer as WI  # noqa: E402
 from core import tweaks as T  # noqa: E402
@@ -77,7 +77,7 @@ NEW = ["disable_tips_suggestions", "disable_input_speech_data", "onedrive_block_
 # ── 1. The new tweaks ────────────────────────────────────────────────────────────────────────
 print("the new tweaks")
 ids = [t.id for t in T.ALL_TWEAKS]
-check(len(ids) == 111 and len(set(ids)) == 111 and all(n in ids for n in NEW), f"111 tweaks (round 47: 6 retired, round 49: 1), the 14 new ones in ({len(ids)})")
+check(len(ids) == 109 and len(set(ids)) == 109 and all(n in ids for n in NEW), f"109 tweaks (round 47: 6 retired, round 49: 1, round 50: 2), the 14 new ones in ({len(ids)})")
 check(all(n in VERIFY_MAP and n in TWEAK_DESC_EN and n in TWEAK_NAME_EN for n in NEW),
       "each: a status check, an English name and description")
 check(all(T.get_by_id(n).desc and T.get_by_id(n).revert_cmd for n in NEW), "each: a German description and a revert")
@@ -125,8 +125,8 @@ if os.name == "nt":
     check(bool(ed) and hardware.is_home_edition() == hardware.is_home_edition(ed), f"edition of this PC: {ed}")
 home = HardwareInfo(os_build=26300, is_win11=True, is_home=True)
 pro = HardwareInfo(os_build=26300, is_win11=True, is_home=False)
-check(not any(OS.applicable(T.get_by_id(n), home) for n in T.PRO_ONLY)
-      and all(OS.applicable(T.get_by_id(n), pro) for n in T.PRO_ONLY), "score / drift filter: hidden on Home only")
+check(not any(TF.applicable(T.get_by_id(n), home) for n in T.PRO_ONLY)
+      and all(TF.applicable(T.get_by_id(n), pro) for n in T.PRO_ONLY), "score / drift filter: hidden on Home only")
 from ui.tab_optimizer import OptimizerTab  # noqa: E402
 
 

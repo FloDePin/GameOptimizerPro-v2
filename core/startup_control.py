@@ -117,9 +117,9 @@ def _startup_folders() -> list[tuple[str, str, str]]:
     appdata = os.environ.get("APPDATA", "")
     progdata = os.environ.get("ProgramData", r"C:\ProgramData")
     return [
-        ("Autostart-Ordner",
+        (_tr("Autostart-Ordner", "Startup folder"),
          os.path.join(appdata, r"Microsoft\Windows\Start Menu\Programs\Startup"), "HKCU"),
-        ("Autostart-Ordner (alle Nutzer)",
+        (_tr("Autostart-Ordner (alle Nutzer)", "Startup folder (all users)"),
          os.path.join(progdata, r"Microsoft\Windows\Start Menu\Programs\StartUp"), "HKLM"),
     ]
 

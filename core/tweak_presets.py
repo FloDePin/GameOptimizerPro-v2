@@ -28,7 +28,7 @@ _TIER_MINIMAL = [
     # sicher, universell, kein Funktionsverlust — "das sollte jeder machen"
     "disable_telemetry", "disable_activity_history", "disable_advertising_id",
     "disable_consumer_features",
-    "enable_game_mode", "disable_game_bar", "disable_mouse_accel", "disable_fullscreen_opt",
+    "enable_game_mode", "disable_game_bar", "disable_mouse_accel",
     "disable_sticky_keys", "show_file_extensions",
     "enable_long_paths", "enable_ssd_trim",
     "disable_tips_suggestions",
@@ -38,7 +38,7 @@ _MEDIUM_EXTRA = [
     # + ausgewogene Performance/Privacy/Debloat + Gaming-Basics
     "disable_bing_search", "disable_location", "disable_telemetry_tasks",
     "ultimate_performance", "visual_effects_perf", "timer_resolution", "disable_transparency",
-    "cpu_priority_games", "mmcss_gaming", "enable_hags",
+    "mmcss_gaming", "enable_hags",
     "dx12_optimization", "enable_msi_mode", "windowed_game_optimizations",
     "remove_bloatware",
     "disable_nagle", "disable_network_throttle", "enable_rss", "disable_delivery_optimization",
@@ -54,9 +54,9 @@ _HARD_EXTRA = [
     # (Xbox apps here, not in Mittel: removing them ends the Xbox sign-in of Game Pass / Store games)
     "remove_xbox", "remove_copilot", "remove_recall", "remove_onedrive",
     "disable_wpbt", "disable_ai_text_image_gen",
-    "disable_prefetch", "disable_search_indexing", "disable_usb_suspend", "disable_hpet",
+    "disable_prefetch", "disable_search_indexing", "disable_usb_suspend",
     "disable_power_throttling", "disable_bg_throttle", "reduce_process_count",
-    "dns_cloudflare", "flush_dns", "disable_lso",
+    "dns_cloudflare", "flush_dns",
     "disable_audio_enhancements", "disable_audio_exclusive_lock", "disable_nahimic",
     "disable_audio_ducking", "disable_sound_scheme",
     "w11_classic_context_menu", "w11_taskbar_left", "w11_disable_widgets", "w11_disable_snap_suggest",
@@ -73,6 +73,8 @@ _HARD_EXTRA = [
 # disable_bg_throttle (background Store apps off — their notifications too) moved from Mittel to Hart.
 # Round 49: disable_background_apps (the same as a Pro policy for the whole PC) is in no tier — Hart had
 # both, and reverting one left the other in effect; disable_bg_throttle works on every edition.
+# Round 50: disable_fullscreen_opt (Microsoft measured the same performance with and without) and disable_lso
+# (only concerns large uploads) are for single cases, in no preset.
 
 _TIER_MEDIUM = _TIER_MINIMAL + _MEDIUM_EXTRA
 _TIER_HARD   = _TIER_MINIMAL + _MEDIUM_EXTRA + _HARD_EXTRA
@@ -115,18 +117,15 @@ BUILTIN_PRESETS: list[TweakPreset] = [
         id="gaming",
         name="Gaming",
         icon="🎮",
-        desc="Optimiert für maximale FPS und minimalen Input-Lag. Deaktiviert Xbox Game Bar, aktiviert Ultimate Performance Plan, HAGS, CPU Priority, Mouse Accel off.",
+        desc="Optimiert für maximale FPS und minimalen Input-Lag. Deaktiviert Xbox Game Bar, aktiviert Ultimate Performance Plan, HAGS, Mausbeschleunigung aus.",
         color="#00d9ff",
         tweak_ids=[
             "ultimate_performance",
             "enable_game_mode",
             "disable_game_bar",
-            "cpu_priority_games",
             "mmcss_gaming",
-            "disable_fullscreen_opt",
             "disable_mouse_accel",
             "disable_sticky_keys",
-            "disable_hpet",
             "timer_resolution",
             "enable_hags",
             "windowed_game_optimizations",

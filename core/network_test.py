@@ -39,7 +39,8 @@ def get_default_gateway() -> Optional[str]:
         out = subprocess.run(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
              "(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -EA SilentlyContinue | "
-             "Sort-Object RouteMetric | Select-Object -First 1).NextHop"],
+             # Windows adds both; the route's own one is 0 on LAN and Wi-Fi alike
+             "Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1).NextHop"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=8,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )

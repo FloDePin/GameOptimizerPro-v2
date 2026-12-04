@@ -40,32 +40,45 @@ class StartupLoader:
         Loads last_stable profile if crash detected.
         """
         crashed_profile = self.cr.crashed_last_run()
-        if not crashed_profile:
+        if crashed_profile is None:
             return False
 
         # Crash detected — load last stable profile
         last_stable = self.cr.load_last_stable()
         self.cr.clear_tuning_flag()
 
+        loaded = False
         if last_stable and self.ab.available:
             from core.nvtune_core import TuneProfile
             try:
                 p = TuneProfile.from_dict(last_stable)
                 p.name = "__crash_recovery__"
-                self.ab.write_and_apply(2, p)
+                loaded = bool(self.ab.write_and_apply(2, p)[0])
             except Exception: pass
 
         if on_crash_detected:
-            name = crashed_profile.get("name", "Unknown")
-            core = crashed_profile.get("core_offset_mhz", 0)
-            pwr  = crashed_profile.get("power_limit_pct", 100)
-            on_crash_detected(
-                _tr(f"Letzter Run hat einen GPU-Crash verursacht!\n\n"
-                f"Aktives Profil beim Crash: {name} "
-                f"(Core+{core}MHz, Power {pwr}%)\n\n"
-                f"GameOptimizerPro hat das letzte stabile Profil geladen.\n"
-                f"Empfehlung: Tuning mit konservativeren Werten wiederholen.", f"The last run caused a GPU crash!\n\nActive profile at the crash: {name} (Core+{core}MHz, Power {pwr}%)\n\nGameOptimizerPro loaded the last stable profile.\nRecommendation: repeat the tune with more conservative values.")
-            )
+            if crashed_profile:
+                name = crashed_profile.get("name", "?")
+                core = crashed_profile.get("core_offset_mhz", 0)
+                pwr  = crashed_profile.get("power_limit_pct", 100)
+                what = _tr(f"Aktives Profil beim Crash: {name} (Core {core:+d} MHz, Power {pwr} %)",
+                           f"Active profile at the crash: {name} (core {core:+d} MHz, power {pwr} %)"
+                           ) if isinstance(core, int) else str(name)
+            else:
+                what = _tr("Welche Werte liefen, ist nicht mehr lesbar (die Datei wurde beim Absturz beschädigt).",
+                           "Which values were running can't be read any more (the crash damaged the file).")
+            # what really happened: this always said "loaded", also without a stable profile / Afterburner
+            done = (_tr("GameOptimizerPro hat das letzte stabile Profil geladen.",
+                        "GameOptimizerPro loaded the last stable profile.") if loaded else
+                    _tr("Es gab kein stabiles Profil zum Laden (oder Afterburner ist nicht verfügbar) — bitte in "
+                        "Afterburner prüfen, ob die Karte auf Standard läuft.",
+                        "There was no stable profile to load (or Afterburner is not available) — please check in "
+                        "Afterburner that the card runs at stock."))
+            on_crash_detected(_tr(
+                f"Der letzte Tuning-Lauf endete mit einem Absturz!\n\n{what}\n\n{done}\n"
+                f"Empfehlung: Tuning mit konservativeren Werten wiederholen.",
+                f"The last tuning run ended in a crash!\n\n{what}\n\n{done}\n"
+                f"Recommendation: repeat the tune with more conservative values."))
         return True
 
     # ── Startup profile load ──────────────────────────────────────────────────
