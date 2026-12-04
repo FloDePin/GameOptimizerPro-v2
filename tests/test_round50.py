@@ -420,7 +420,7 @@ try:
     os.utime(deps.SETUP_LOG, (time.time() - 90000,) * 2)
     check(deps.ensure() is True and len(TRIES) == 2, "... a day later it does")
     deps.missing = lambda path=None, absent_only=False: ["Pillow>=13.0,<14"]
-    check(deps.ensure() is False and len(TRIES) == 3 and "Internet" in MSG[-1], "a package that is missing altogether still stops the start")
+    check(deps.ensure() is False and len(TRIES) == 3 and "internet" in MSG[-1].lower(), "a package that is missing altogether still stops the start")
 finally:
     deps.missing, deps._gui_install, deps._message = real
 check(any(s[1] == "Pillow" and s[2] == "13.0" for s in deps.requirements()) and deps.MIN_PYTHON == (3, 11), "Pillow from 13.0, Python from 3.11")
