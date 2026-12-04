@@ -25,7 +25,7 @@ from ui.components import (Card, CheckBox, LogView, Page, ProgressLine, Responsi
                            badge, button, scroll_area)
 from ui.theme import (ACC, AMBER, APP_BG, BORDER, CARD_BG, CARD_BG2, CYAN, DIM, ERR, F_BB,
                       F_MONO, F_S, F_XS, GREEN, INPUT_BG, MUTED, PURPLE, RED, TEXT, TEXT2,
-                      VIOLET, ctk_font, emoji_image, icon_image, mix, named_font, on_color, tr)
+                      VIOLET, ctk_font, emoji_image, icon_image, mix, named_font, on_color, tint, tr)
 
 ACC3 = AMBER
 GAMES_COLOR = "#f472b6"
@@ -93,6 +93,7 @@ class OptimizerTab(Page):
         self._dot_labels:    dict[str, tk.Label] = {} # tweak_id -> dot Label widget
         self._name_labels:   dict[str, tk.Label] = {} # tweak_id -> name Label widget
         self._active_badges: dict[str, tk.Label] = {}
+        self._revert_links: dict[str, tk.Label] = {}
         self._verifying = False
         self._verify_again = False         # asked for during a check: one more check after it
         self._bulk = False                 # "select all": no either-or reactions
@@ -712,6 +713,18 @@ class OptimizerTab(Page):
         if is_applied:
             act.pack(anchor="e", pady=1)
         self._active_badges[tweak.id] = act
+        if (tweak.revert_cmd or "").strip():
+            # only for what this app applied (see _live_verify): the one thing "Revert all" could not do —
+            # take back a single tweak and leave the others
+            back = badge(badge_f, "↩ " + tr("Zurücksetzen", "Revert"), TEXT, bg)
+            rest = back.cget("bg")
+            back.configure(cursor="hand2")
+            back.bind("<Button-1>", lambda _e, t=tweak: self._revert_single(t))
+            back.bind("<Enter>", lambda _e, w=back: w.configure(fg=AMBER, bg=tint(AMBER, bg, 0.28)))
+            back.bind("<Leave>", lambda _e, w=back, c=rest: w.configure(fg=TEXT, bg=c))
+            if is_applied:
+                back.pack(anchor="e", pady=1)
+            self._revert_links[tweak.id] = back
 
         self._hover(row)
         return row
@@ -845,6 +858,12 @@ class OptimizerTab(Page):
                     ab.pack(anchor="e", pady=1)
                 elif not active and ab.winfo_manager():
                     ab.pack_forget()
+            back = self._revert_links.get(tweak.id)
+            if back is not None:
+                if is_applied and not back.winfo_manager():
+                    back.pack(anchor="e", pady=1)
+                elif not is_applied and back.winfo_manager():
+                    back.pack_forget()
 
         self.btn_live_verify.configure(state="normal", text=tr("Status prüfen", "Check status"))
         self._refresh_group_counts()
@@ -1447,17 +1466,47 @@ class OptimizerTab(Page):
         if ok and sup:
             names = ", ".join((tweak_name(get_by_id(x), current_lang()) if get_by_id(x) else x) for x in sup)
             self.log.append(tr(f"{prefix}  ↳ ersetzt: {names}", f"{prefix}  ↳ replaces: {names}"), "dim")
-
-            def _untick(ids=sup):
-                self._bulk = True
-                try:
-                    for x in ids:
-                        if x in self._vars:
-                            self._vars[x].set(False)
-                finally:
-                    self._bulk = False
-            self.after(0, _untick)
+            self.after(0, lambda: self._untick(sup))
         return ok, out
+
+    def _untick(self, ids):
+        self._bulk = True
+        try:
+            for x in ids:
+                if x in self._vars:
+                    self._vars[x].set(False)
+        finally:
+            self._bulk = False
+
+    def _revert_one(self, t) -> bool:
+        ok, out = self.runner.revert(t)
+        self.log.append(f"  ↩ {tweak_name(t, current_lang())}: {'OK' if ok else out[:80]}",
+                        "success" if ok else "error")
+        return ok
+
+    def _revert_single(self, t):
+        """Take back one tweak, every other one stays."""
+        if self._batch_busy() or not self.runner.is_applied(t.id):
+            return
+        name = tweak_name(t, current_lang())
+        msg = tr(f"„{name}“ zurücksetzen?\n\nStellt den Zustand vor dem Tweak wieder her — ist er nicht notiert, "
+                 "Windows' Standard (vorher Registry-Backup). Alle anderen Tweaks bleiben.",
+                 f"Revert '{name}'?\n\nPuts back what was there before the tweak — or Windows' default when that "
+                 "was not noted (registry backup first). Every other tweak stays.")
+        if t.id.startswith("remove_"):
+            msg += tr("\n\n🗑 Entfernte Apps kommen dadurch nicht zurück.", "\n\n🗑 This does not bring removed apps back.")
+        if t.requires_reboot:
+            msg += tr("\n\n⚠ Wirkt nach einem Neustart.", "\n\n⚠ Takes effect after a restart.")
+        if not messagebox.askyesno(tr("Zurücksetzen", "Revert"), msg):
+            return
+
+        def _run():
+            self.log.append(tr(f"Setze „{name}“ zurück …", f"Reverting '{name}' …"), "warning")
+            self._backup_before("PreRevert")
+            if self._revert_one(t):
+                self.after(0, lambda: self._untick([t.id]))
+            self.after(500, self._live_verify)
+        self._run_batch(_run)
 
     def _deselect_all(self):
         for v in self._vars.values(): v.set(False)
@@ -1529,10 +1578,7 @@ class OptimizerTab(Page):
         def _run():
             self.log.append(tr(f"Setze {len(applied)} zurück...", f"Reverting {len(applied)}..."), "warning")
             self._backup_before("PreRevert")
-            for t in applied:
-                ok, out = self.runner.revert(t)
-                self.log.append(f"  ↩ {tweak_name(t, current_lang())}: {'OK' if ok else out[:80]}",
-                                "success" if ok else "error")
+            done = [t.id for t in applied if self._revert_one(t)]
             for tid in retired:
                 ok, out = self.runner.clean_retired(tid)
                 de, en, _cmd = RETIRED_TWEAKS[tid]
@@ -1545,6 +1591,8 @@ class OptimizerTab(Page):
                 except game_profiles.GameProfileError as e:
                     self.log.append(tr(f"  ↩ Spiel-Profil {g.exe}: {e}", f"  ↩ Game profile {g.exe}: {e}"), "error")
             self.log.append(tr("Revert abgeschlossen.", "Revert finished."), "success")
+            # the boxes stayed ticked: the next "Apply selected" applied everything again
+            self.after(0, lambda: self._untick(done))
             self.after(0, self._refresh_leftovers)
             self.after(500, self._live_verify)
             if games:

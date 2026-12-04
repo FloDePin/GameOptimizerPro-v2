@@ -1,6 +1,6 @@
 {
-  "build": 58,
+  "build": 59,
   "date": "2026-12-04",
-  "notes": "Das ganze Projekt zweimal geprüft, alle Funde behoben: Updates sind jetzt signiert — die App installiert nur, was der Entwickler unterschrieben hat; der Cleaner folgt keiner Verknüpfung mehr aus dem Temp-Ordner hinaus; „Zurücksetzen“ stellt her, was vor dem Tweak da war, und deckt alles ab, was er geschrieben hat; „Disable HPET“ und „CPU Priority for Games“ sind ausgemustert („Reste aufräumen“ entfernt ihre Werte); bei Ryzen-CPUs mit zwei Chiplets lassen Presets den Energieplan und die Xbox Game Bar in Ruhe; Profile: ein Schreibfehler wird gemeldet, ein vorhandener Name fragt nach. Braucht Python 3.11. 109 Tweaks.",
-  "notes_en": "The whole project audited twice, every finding fixed: updates are signed now — the app installs only what the developer signed; the cleaner no longer follows a link out of the temp folder; 'Revert' puts back what was there before the tweak and covers everything it wrote; 'Disable HPET' and 'CPU Priority for Games' are retired ('Clean up leftovers' removes their values); on Ryzen CPUs with two chiplets the presets leave the power plan and the Xbox Game Bar alone; profiles: a write error is reported, an existing name asks first. Needs Python 3.11. 109 tweaks."
+  "notes": "Jeder angewendete Tweak hat jetzt ein eigenes „Zurücksetzen“ in seiner Zeile — bisher gingen nur alle auf einmal. Nach „Alle zurücksetzen“ sind die Haken weg, vorher hätte „Ausgewählte anwenden“ alles wieder gesetzt.",
+  "notes_en": "Every applied tweak has its own 'Revert' in its row now — until now only all of them at once. After 'Revert all' the boxes are empty; before, 'Apply selected' would have applied everything again."
 }

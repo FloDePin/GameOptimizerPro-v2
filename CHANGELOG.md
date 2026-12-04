@@ -158,7 +158,9 @@ named by version only.
   missing. Profiles: a file that can't be written is reported instead of lost, an existing name asks first; a crash
   flag damaged by the crash itself still counts. 3DMark results are found when OneDrive moved Documents; a package
   that can't be updated no longer keeps the app from starting. Needs Python 3.11 — 109 tweaks.
-- 2217 checks in 53 suites, all green.
+- **Update 2026-12-04** — every tweak the app applied has its own *Revert* in its row (there was only *Revert all*);
+  after *Revert all* the boxes are empty — they stayed ticked, and the next *Apply selected* applied everything again.
+- 2237 checks in 54 suites, all green.
 
 <details>
 <summary><b>Development log — rounds 8–33</b> (one or two lines per round)</summary>
