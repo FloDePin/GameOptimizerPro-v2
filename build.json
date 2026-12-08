@@ -1,6 +1,6 @@
 {
-  "build": 59,
-  "date": "2026-12-04",
-  "notes": "Jeder angewendete Tweak hat jetzt ein eigenes „Zurücksetzen“ in seiner Zeile — bisher gingen nur alle auf einmal. Nach „Alle zurücksetzen“ sind die Haken weg, vorher hätte „Ausgewählte anwenden“ alles wieder gesetzt.",
-  "notes_en": "Every applied tweak has its own 'Revert' in its row now — until now only all of them at once. After 'Revert all' the boxes are empty; before, 'Apply selected' would have applied everything again."
+  "build": 60,
+  "date": "2026-12-08",
+  "notes": "Sicherheitsprüfung: Ein GPU-Profil, das auf einer anderen Grafikkarte eingestellt wurde (Import), fragt nach, bevor es in Afterburner geht. Ein Update, das ausgepackt viel zu groß wäre, wird vor dem Auspacken abgelehnt.",
+  "notes_en": "Security check: a GPU profile tuned on another graphics card (an import) asks before it goes into Afterburner. An update that would unpack to far too much is refused before unpacking."
 }

@@ -1698,7 +1698,25 @@ class GpuTunerTab(Page):
                    "Afterburner's 'Apply overclocking at system startup' is off — after a restart the "
                    "card runs at stock until GameOptimizerPro loads the profile again.") if off else "")
 
+    def _other_gpu_ok(self, p: TuneProfile) -> bool:
+        """A profile tuned on another card (an imported export): its offsets were stable THERE — on this
+        card they can mean artifacts or a black screen. Asks first, 'no' is the default."""
+        here = self._learned_gpu()
+        if not (p.gpu_name and here) or p.gpu_name.strip().casefold() == here.strip().casefold():
+            return True
+        return bool(messagebox.askyesno(tr("Andere Grafikkarte", "Other graphics card"), tr(
+            f"„{p.name}“ wurde auf einer anderen Grafikkarte eingestellt:\n  {p.gpu_name}\n"
+            f"Diese hier:\n  {here}\n\n"
+            "Was dort stabil lief, kann auf dieser Karte Bildfehler oder einen schwarzen Bildschirm "
+            "machen. Besser hier selbst einstellen (GPU-Tuner).\n\nTrotzdem verwenden?",
+            f"'{p.name}' was tuned on another graphics card:\n  {p.gpu_name}\n"
+            f"This one:\n  {here}\n\n"
+            "What was stable there can cause artifacts or a black screen on this card. Better tune it "
+            "here (GPU tuner).\n\nUse it anyway?"), icon="warning", default="no"))
+
     def _export_to_slot(self, p: TuneProfile, slot: int, now: str = ""):
+        if not self._other_gpu_ok(p):
+            return
         safer = self.pm.safer_version(p.name)
         if safer:
             # The history offers the profile a tune saved then — perhaps an original that
@@ -1746,7 +1764,7 @@ class GpuTunerTab(Page):
         sel = self.tree.selection()
         if not sel: return
         p = self.pm.load(sel[0])
-        if p:
+        if p and self._other_gpu_ok(p):
             try:
                 self.pm.set_tray_default(p)
             except OSError as e:

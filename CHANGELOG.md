@@ -160,7 +160,10 @@ named by version only.
   that can't be updated no longer keeps the app from starting. Needs Python 3.11 — 109 tweaks.
 - **Update 2026-12-04** — every tweak the app applied has its own *Revert* in its row (there was only *Revert all*);
   after *Revert all* the boxes are empty — they stayed ticked, and the next *Apply selected* applied everything again.
-- 2237 checks in 54 suites, all green.
+- **Update 2026-12-08** — security check: a GPU profile tuned on another graphics card (an imported export) asks
+  before it goes into Afterburner or becomes the tray default; an update that would unpack to far more than a release
+  is refused before anything is unpacked.
+- 2254 checks in 55 suites, all green.
 
 <details>
 <summary><b>Development log — rounds 8–33</b> (one or two lines per round)</summary>

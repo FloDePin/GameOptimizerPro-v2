@@ -44,6 +44,10 @@ ZIP_URL = f"https://codeload.github.com/{REPO}/zip/refs/heads/{BRANCH}"
 STAGING = BASE / "logs" / "update"
 PENDING = STAGING / "pending.json"
 MAX_ZIP_BYTES = 60 * 1024 * 1024
+# Unpacked: a release is a few MB in a few hundred files. A zip that unpacks to far more (a "zip bomb")
+# would fill the disk before the signature check could refuse it.
+MAX_UNPACKED_BYTES = 300 * 1024 * 1024
+MAX_FILES = 5000
 USER_AGENT = "GameOptimizerPro-Updater"
 
 
@@ -150,9 +154,19 @@ def git_pull(base: Path = BASE) -> tuple[bool, str]:
 
 # ── zip install ──────────────────────────────────────────────────────────────
 
+def _check_size(zf: zipfile.ZipFile):
+    """Before anything is unpacked or tested (testzip unpacks every file once, too)."""
+    infos = zf.infolist()
+    mb = sum(i.file_size for i in infos) / 2**20
+    if len(infos) > MAX_FILES or mb * 2**20 > MAX_UNPACKED_BYTES:
+        raise ValueError(_tr(f"das Update entpackt zu viel ({len(infos)} Dateien, {mb:.0f} MB)",
+                             f"the update unpacks to too much ({len(infos)} files, {mb:.0f} MB)"))
+
+
 def _safe_extract(zf: zipfile.ZipFile, dest: Path):
-    """Extract without leaving dest (no '..' / absolute paths)."""
+    """Extract without leaving dest (no '..' / absolute paths) and without filling the disk."""
     root = dest.resolve()
+    _check_size(zf)
     for info in zf.infolist():
         target = (dest / info.filename).resolve()
         if root != target and root not in target.parents:
@@ -177,6 +191,7 @@ def download_and_stage(remote: BuildInfo, progress: Optional[Callable[[str], Non
         zpath = staging / "download.zip"
         zpath.write_bytes(data)
         with zipfile.ZipFile(zpath) as zf:
+            _check_size(zf)
             if zf.testzip() is not None:
                 return False, _tr("Update-Download beschädigt", "Update download damaged")
             _safe_extract(zf, staging / "new")

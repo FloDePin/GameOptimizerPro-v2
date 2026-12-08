@@ -75,5 +75,8 @@ jobs:
       - name: Round 50 checks (signed updates, revert to the earlier values, hardware notes)
         run: python tests/test_round50.py
 
+      - name: Round 52 checks (profile from another card, update size limits)
+        run: python tests/test_round52.py
+
       - name: Technical check (backup coverage, ids, languages, unsafe calls)
         run: python tools/technikcheck.py --quick
