@@ -4,7 +4,7 @@ All notable changes to GameOptimizerPro, newest first. The round-by-round logs a
 
 ---
 
-## [2.1] — 2026-10-19
+## [2.1] — 2026-10-19, updated 2026-12-08
 
 Everything since 2.0 in one release. The in-app updater still counts internal builds; releases are
 named by version only.
@@ -22,66 +22,74 @@ named by version only.
   efficiency against stock and the V/F curves.
 - **GPU watchdog** — a flight recorder, in-game hang detection within seconds, a targeted make-safer
   for the curve points involved; the app's own tests are never taken for a game's crash.
-- **Windows** — 112 tweaks reviewed for Windows 11 26H2, game profiles (CPU / disk priority per game),
+- **Windows** — 109 tweaks reviewed for Windows 11 26H2, game profiles (CPU / disk priority per game),
   adapter tweaks, an interrupt view, the BIOS guide for 16 platforms.
 - **App** — new interface with a sidebar, English throughout (German included), no console window,
   updates from GitHub, tray, stress tests (FurMark 1/2, 3DMark, hardness test).
-- **Update 2026-10-22** — the tuner and the stress test page never load the GPU at the same time;
-  update notes and the installer in English and German; durations of the tuner modes corrected. Live tweak
-  status as in v1: every check runs again (the batch had grown past Windows' command-line limit), counts and
-  presets show what is active on the system; snapshot & compare; a restore point before app removals;
-  suggested apps really stopped on Home / Pro; disk and network throughput on the dashboard.
-- **Audit 2026-10-22** — closing the app ends a running hardness / internal test (FurMark windows ran on);
-  registry backups include the GPU and disk keys again; an encoder load whose kernels can't be compiled
-  counts as "no encoder"; only real profiles are exported; "destination host unreachable" counts as no
-  answer; a cleared event log no longer blinds the live watch; BIOS checks in English.
-- **Update 2026-10-23** — what a live tune taught: load changes in every point step; the final tests
-  open with a load-change check, run the most sensitive first, cross-check a failure with the memory at
-  stock (curve or memory — measured, not guessed) and restart with the failed test; failed points are
-  learned per card (forget on the GPU page); a closed FurMark window repeats the run; a pre-start check,
-  the time left, the goal checked after step-backs; Start / Abort share one button; the procedure as
-  numbered steps; ping times read in every Windows language.
-- **Audit 2026-10-23** — the app's own state files (settings, the tweaks it applied, the services it
-  changed, profiles, the watchdog's lists) are written crash-safe and never overwritten when they can't
-  be read for a moment (that silently wiped them); unexpected errors go to `logs/app_errors.log`; the
-  stress loads end with the app however it ends (Windows job); driver resets and plain registry checks
-  read without PowerShell; notifications through the tray icon; the network test in parallel.
-- **Update 2026-10-23 (evening)** — from the Efficiency and Max tunes: the point search no longer fails a
-  good step on the driver's short "SW thermal" signal around load changes (52–58 °C, far below the limit;
-  hardware slowdowns still count); the comparison names the best all-rounder; Afterburner rewriting its
-  boot entry in its own format is no longer reported as "boots another profile".
-- **Update 2026-10-24** — the point search and the Quick offset search stop at the learned limit (plus
-  the margin taken off afterwards): the curve ends the same, minus the steps above it, where every
-  driver reset of the tune series happened; the memory cross-check runs at least twice as long as the
-  failure took (a 150-s pass after a failure at 140 s blamed the memory twice); after a tune with driver
-  resets the app says to restart before playing (they left the driver with short FPS drops until a
-  restart). Profiles keep which final tests they passed — the comparison says "with the hardness test"
-  and names a profile that is better in both; a failure in the flat part of a curve capped between two
-  points is no longer booked on a point that never ran that clock.
-- **3DMark comparison 2026-10-24** — under full load the card sits at its power limit, where the curve
-  profiles drew what stock drew; *Efficiency* now also lowers the power limit as far as the curve still
-  does stock's work under the compute load. The README shows the tested results and what the hardness
-  test costs. Every tune ends with a full-load comparison (the compute load at the power limit, profile
-  and stock); the stress page runs the 3DMark comparison of the profiles itself (apply, cool down, read
-  each result, measure the power, stock last) and adds it to the profile comparison.
-- **Audit 2026-10-24** — *Efficiency* lowers the power limit only after the curve passed every final test
-  (a step-back afterwards had left it tested against the wrong curve) and not at all when the curve is short
-  of stock already at 100 %; Quick's flat curve goes through the guarded apply (nothing written after an
-  abort); every tune has a cool-down reference; the memory cross-check after a hardness-test failure counts
-  the time into the failed phase; a FurMark that passed as a retry's first test is not run twice. 3DMark
-  comparison: a run started during the cool-down is shown instead of lost, *Launch 3DMark* works during it,
-  the other GPU tests wait for it, the way back without a known profile is the boot slot; results with only a
-  total score are read. The comparison table shows every row; remaining German texts translated.
-- **Update 2026-10-29** — a first start without errors: the launcher finds Python (also the new Python install
-  manager) and offers to install it when there is none; missing or too old packages are installed at the start
-  with a progress window instead of a half-working app on a fresh Windows. Windows 11 24H2+: tweaks for things
-  Windows no longer has are taken out (Cortana, Teams personal — its registry key is protected, the old tweak
-  changed nothing — and the taskbar Chat button; *Revert all* removes what they left); the telemetry tasks
-  include the newer appraiser task, skip missing ones and can be reverted; the audio checks look at the devices
-  the tweaks change and no longer count a device with enhancements still on as done. Ready for the November
-  update (KB5127936): memory integrity in the health report, the "no longer active" dialog names a Windows
-  update, *Remove Xbox apps* warns about the Xbox sign-in of Game Pass games (now in *Hard*), a note on the new
-  context menu.
+- 2254 checks in 55 suites, all green.
+
+<details>
+<summary><b>Updates since the release</b> — 2026-10-22 to 2026-12-08, newest first, one point each</summary>
+
+- **Update 2026-12-08** — security check: a GPU profile tuned on another graphics card (an imported export) asks
+  before it goes into Afterburner or becomes the tray default; an update that would unpack to far more than a release
+  is refused before anything is unpacked.
+- **Update 2026-12-04** — every tweak the app applied has its own *Revert* in its row (there was only *Revert all*);
+  after *Revert all* the boxes are empty — they stayed ticked, and the next *Apply selected* applied everything again.
+- **Audit 2026-12-04** — the whole project audited twice, every finding fixed. **Updates are signed:** the app installs
+  one only when the developer's signature fits every file (the key is not on GitHub). The cleaner never follows a
+  junction or symbolic link out of a temp folder (files elsewhere could have been deleted). *Revert* puts back what
+  was there before the tweak — registry values, service start types, the power plan — instead of Windows' default,
+  and covers everything the tweak wrote. Two tweaks retired: *Disable HPET* (it set boot timer options meant for
+  debugging) and *CPU Priority for Games* (a wrong number: long, fixed time slices); *Clean up leftovers* removes what
+  they set. Graphics card interrupts and LSO are noted per device. On Ryzen CPUs with two chiplets the presets leave
+  the power plan and the Xbox Game Bar alone (AMD's core parking needs them) and the health report says what is
+  missing. Profiles: a file that can't be written is reported instead of lost, an existing name asks first; a crash
+  flag damaged by the crash itself still counts. 3DMark results are found when OneDrive moved Documents; a package
+  that can't be updated no longer keeps the app from starting. Needs Python 3.11 — 109 tweaks.
+- **Audit 2026-11-26** — a full technical review of the code. *Enable (original)* on the Services page works for a
+  single service again (PowerShell flattened the one-row list and nothing came back on). *Block Telemetry Hosts* is
+  retired: none of its names is a current Windows 11 diagnostic endpoint, and Microsoft Defender reports such
+  entries and resets the whole hosts file (its clean-up removes only its own lines). The German app shows the
+  tweaks' messages in German (they were built before the language was loaded), the English app five tweak names
+  in English. DNS revert puts back the servers set before (a DNS set by hand is no longer lost). Importing a GPU
+  profile of the same name asks first and keeps the old one as a backup; exports carry no computer name.
+  Leftovers of retired tweaks are cleaned up on their own (start dialog, *Clean up leftovers*) instead of only
+  with *Revert all*. Pages built before a slow hardware detection finished are rebuilt. *All Safe* no longer
+  removes apps, *Hard* has one background-apps tweak. A warning when the app runs under another administrator
+  account; the launcher starts from a folder with an apostrophe; the status check counts an empty answer as an
+  error; requirements with upper bounds; CI on current actions with a Windows job — 111 tweaks.
+- **Faster and sturdier 2026-11-20** — the status check (at the start, for the score and "Check status") takes
+  well under a second instead of almost six: the telemetry and defrag tasks are read through the Task
+  Scheduler's own interface (3.7 s → 0.2 s), adapters and DNS servers straight from CIM instead of loading the
+  NetAdapter / DnsClient modules, and the slow checks run next to the fast ones — the same answer for every
+  check, compared on a real PC. A WMI that doesn't answer no longer keeps the whole start waiting (the app opens
+  with what it knows and fills in the rest when WMI answers), and starting the app a second time while it is still
+  loading says so instead of doing nothing.
+- **Update 2026-11-20** — checked against the November preview update (KB5132057, build 26300.10075): no tweak
+  broken. v1's review checked against v2 and fixed where it applied: reverts put back what was there — each power
+  plan's own values on mains and battery (PCIe link state, disk, display, sleep, CPU minimum, USB suspend wrote
+  fixed values, e.g. "maximum savings" instead of Balanced's "moderate"), HAGS (it was switched off even where it
+  had been on — Frame Generation needs it), the svchost threshold (0x380000, not the decimal 380000; its check
+  called every untouched Windows "active") and background apps; DNS for IPv4 and IPv6 on the physical adapters
+  only (with IPv6 the router's DNS kept answering); the Xbox TCUI app is really removed now (its pattern never
+  matched); *Remove Bloatware* leaves apps people install themselves (Spotify, Netflix, Disney+ …); *Apply
+  selected* leaves tweaks that are already active alone; without a restore point app removals ask first, and a
+  point Windows skipped (24-hour limit) is no longer reported as made; the folder-view tweak's revert no longer
+  wipes every view again. Honest presets: automatic Windows updates off (it was named "during gaming") and TCP
+  auto-tuning off (slower downloads) are in no preset any more; "background app throttling" is *Stop background
+  apps* now (that is what it does; Hard only). Retired without documented effect: *Optimize TCP* (ECN and
+  timestamps are already off), the QoS bandwidth reserve, NVMe queue depth, the previous Start layout, AMD shader
+  cache and Anti-Lag — 112 tweaks. Registry backups in a folder of their own (v1's limit deleted v2's and the
+  other way round) and about 10 MB instead of 37 MB.
+- **Review 2026-11-12** — the program installer's time limit works while a setup hangs (the output is read in a
+  thread of its own; a time-out ends winget and everything it started) and winget gets no input; the update
+  installer types its process handles and no longer runs pip without any window (the next start installs new
+  packages with a progress window); the Apps page reads a list once at a time, removes or installs nothing while a
+  list is read and frees *Install* again once winget is there; your own presets are kept after a restart; after the
+  "no longer active" dialog the optimizer checks the state again; *Disable Paint AI* sets only the three policies
+  Microsoft documents (the two others it set were read by nothing — *Revert* still removes them); a critical finding
+  makes the health report's summary red; FurMark 2 and Chrome are found in more install folders.
 - **Update 2026-11-12** — every new tweak checked against Windows 11 26H2 (is the value still read there?) and
   Microsoft's edition tables. 14 new tweaks: Windows' own ads, tips and suggestions off; typing, inking and speech
   data; OneDrive no longer moves Desktop / Documents / Pictures to the cloud (refuses when they are there already
@@ -104,66 +112,64 @@ named by version only.
   *SystemResponsiveness* is 10 — Microsoft: values below 10 count as the default 20, so the 0 used before did
   nothing; *Remove Bloatware* keeps Media Player (Windows 11's default player) and Get Help (the troubleshooters).
   118 tweaks.
-- **Review 2026-11-12** — the program installer's time limit works while a setup hangs (the output is read in a
-  thread of its own; a time-out ends winget and everything it started) and winget gets no input; the update
-  installer types its process handles and no longer runs pip without any window (the next start installs new
-  packages with a progress window); the Apps page reads a list once at a time, removes or installs nothing while a
-  list is read and frees *Install* again once winget is there; your own presets are kept after a restart; after the
-  "no longer active" dialog the optimizer checks the state again; *Disable Paint AI* sets only the three policies
-  Microsoft documents (the two others it set were read by nothing — *Revert* still removes them); a critical finding
-  makes the health report's summary red; FurMark 2 and Chrome are found in more install folders.
-- **Update 2026-11-20** — checked against the November preview update (KB5132057, build 26300.10075): no tweak
-  broken. v1's review checked against v2 and fixed where it applied: reverts put back what was there — each power
-  plan's own values on mains and battery (PCIe link state, disk, display, sleep, CPU minimum, USB suspend wrote
-  fixed values, e.g. "maximum savings" instead of Balanced's "moderate"), HAGS (it was switched off even where it
-  had been on — Frame Generation needs it), the svchost threshold (0x380000, not the decimal 380000; its check
-  called every untouched Windows "active") and background apps; DNS for IPv4 and IPv6 on the physical adapters
-  only (with IPv6 the router's DNS kept answering); the Xbox TCUI app is really removed now (its pattern never
-  matched); *Remove Bloatware* leaves apps people install themselves (Spotify, Netflix, Disney+ …); *Apply
-  selected* leaves tweaks that are already active alone; without a restore point app removals ask first, and a
-  point Windows skipped (24-hour limit) is no longer reported as made; the folder-view tweak's revert no longer
-  wipes every view again. Honest presets: automatic Windows updates off (it was named "during gaming") and TCP
-  auto-tuning off (slower downloads) are in no preset any more; "background app throttling" is *Stop background
-  apps* now (that is what it does; Hard only). Retired without documented effect: *Optimize TCP* (ECN and
-  timestamps are already off), the QoS bandwidth reserve, NVMe queue depth, the previous Start layout, AMD shader
-  cache and Anti-Lag — 112 tweaks. Registry backups in a folder of their own (v1's limit deleted v2's and the
-  other way round) and about 10 MB instead of 37 MB.
-- **Faster and sturdier 2026-11-20** — the status check (at the start, for the score and "Check status") takes
-  well under a second instead of almost six: the telemetry and defrag tasks are read through the Task
-  Scheduler's own interface (3.7 s → 0.2 s), adapters and DNS servers straight from CIM instead of loading the
-  NetAdapter / DnsClient modules, and the slow checks run next to the fast ones — the same answer for every
-  check, compared on a real PC. A WMI that doesn't answer no longer keeps the whole start waiting (the app opens
-  with what it knows and fills in the rest when WMI answers), and starting the app a second time while it is still
-  loading says so instead of doing nothing.
-- **Audit 2026-11-26** — a full technical review of the code. *Enable (original)* on the Services page works for a
-  single service again (PowerShell flattened the one-row list and nothing came back on). *Block Telemetry Hosts* is
-  retired: none of its names is a current Windows 11 diagnostic endpoint, and Microsoft Defender reports such
-  entries and resets the whole hosts file (its clean-up removes only its own lines). The German app shows the
-  tweaks' messages in German (they were built before the language was loaded), the English app five tweak names
-  in English. DNS revert puts back the servers set before (a DNS set by hand is no longer lost). Importing a GPU
-  profile of the same name asks first and keeps the old one as a backup; exports carry no computer name.
-  Leftovers of retired tweaks are cleaned up on their own (start dialog, *Clean up leftovers*) instead of only
-  with *Revert all*. Pages built before a slow hardware detection finished are rebuilt. *All Safe* no longer
-  removes apps, *Hard* has one background-apps tweak. A warning when the app runs under another administrator
-  account; the launcher starts from a folder with an apostrophe; the status check counts an empty answer as an
-  error; requirements with upper bounds; CI on current actions with a Windows job — 111 tweaks.
-- **Audit 2026-12-04** — the whole project audited twice, every finding fixed. **Updates are signed:** the app installs
-  one only when the developer's signature fits every file (the key is not on GitHub). The cleaner never follows a
-  junction or symbolic link out of a temp folder (files elsewhere could have been deleted). *Revert* puts back what
-  was there before the tweak — registry values, service start types, the power plan — instead of Windows' default,
-  and covers everything the tweak wrote. Two tweaks retired: *Disable HPET* (it set boot timer options meant for
-  debugging) and *CPU Priority for Games* (a wrong number: long, fixed time slices); *Clean up leftovers* removes what
-  they set. Graphics card interrupts and LSO are noted per device. On Ryzen CPUs with two chiplets the presets leave
-  the power plan and the Xbox Game Bar alone (AMD's core parking needs them) and the health report says what is
-  missing. Profiles: a file that can't be written is reported instead of lost, an existing name asks first; a crash
-  flag damaged by the crash itself still counts. 3DMark results are found when OneDrive moved Documents; a package
-  that can't be updated no longer keeps the app from starting. Needs Python 3.11 — 109 tweaks.
-- **Update 2026-12-04** — every tweak the app applied has its own *Revert* in its row (there was only *Revert all*);
-  after *Revert all* the boxes are empty — they stayed ticked, and the next *Apply selected* applied everything again.
-- **Update 2026-12-08** — security check: a GPU profile tuned on another graphics card (an imported export) asks
-  before it goes into Afterburner or becomes the tray default; an update that would unpack to far more than a release
-  is refused before anything is unpacked.
-- 2254 checks in 55 suites, all green.
+- **Update 2026-10-29** — a first start without errors: the launcher finds Python (also the new Python install
+  manager) and offers to install it when there is none; missing or too old packages are installed at the start
+  with a progress window instead of a half-working app on a fresh Windows. Windows 11 24H2+: tweaks for things
+  Windows no longer has are taken out (Cortana, Teams personal — its registry key is protected, the old tweak
+  changed nothing — and the taskbar Chat button; *Revert all* removes what they left); the telemetry tasks
+  include the newer appraiser task, skip missing ones and can be reverted; the audio checks look at the devices
+  the tweaks change and no longer count a device with enhancements still on as done. Ready for the November
+  update (KB5127936): memory integrity in the health report, the "no longer active" dialog names a Windows
+  update, *Remove Xbox apps* warns about the Xbox sign-in of Game Pass games (now in *Hard*), a note on the new
+  context menu.
+- **Audit 2026-10-24** — *Efficiency* lowers the power limit only after the curve passed every final test
+  (a step-back afterwards had left it tested against the wrong curve) and not at all when the curve is short
+  of stock already at 100 %; Quick's flat curve goes through the guarded apply (nothing written after an
+  abort); every tune has a cool-down reference; the memory cross-check after a hardness-test failure counts
+  the time into the failed phase; a FurMark that passed as a retry's first test is not run twice. 3DMark
+  comparison: a run started during the cool-down is shown instead of lost, *Launch 3DMark* works during it,
+  the other GPU tests wait for it, the way back without a known profile is the boot slot; results with only a
+  total score are read. The comparison table shows every row; remaining German texts translated.
+- **3DMark comparison 2026-10-24** — under full load the card sits at its power limit, where the curve
+  profiles drew what stock drew; *Efficiency* now also lowers the power limit as far as the curve still
+  does stock's work under the compute load. The README shows the tested results and what the hardness
+  test costs. Every tune ends with a full-load comparison (the compute load at the power limit, profile
+  and stock); the stress page runs the 3DMark comparison of the profiles itself (apply, cool down, read
+  each result, measure the power, stock last) and adds it to the profile comparison.
+- **Update 2026-10-24** — the point search and the Quick offset search stop at the learned limit (plus
+  the margin taken off afterwards): the curve ends the same, minus the steps above it, where every
+  driver reset of the tune series happened; the memory cross-check runs at least twice as long as the
+  failure took (a 150-s pass after a failure at 140 s blamed the memory twice); after a tune with driver
+  resets the app says to restart before playing (they left the driver with short FPS drops until a
+  restart). Profiles keep which final tests they passed — the comparison says "with the hardness test"
+  and names a profile that is better in both; a failure in the flat part of a curve capped between two
+  points is no longer booked on a point that never ran that clock.
+- **Update 2026-10-23 (evening)** — from the Efficiency and Max tunes: the point search no longer fails a
+  good step on the driver's short "SW thermal" signal around load changes (52–58 °C, far below the limit;
+  hardware slowdowns still count); the comparison names the best all-rounder; Afterburner rewriting its
+  boot entry in its own format is no longer reported as "boots another profile".
+- **Audit 2026-10-23** — the app's own state files (settings, the tweaks it applied, the services it
+  changed, profiles, the watchdog's lists) are written crash-safe and never overwritten when they can't
+  be read for a moment (that silently wiped them); unexpected errors go to `logs/app_errors.log`; the
+  stress loads end with the app however it ends (Windows job); driver resets and plain registry checks
+  read without PowerShell; notifications through the tray icon; the network test in parallel.
+- **Update 2026-10-23** — what a live tune taught: load changes in every point step; the final tests
+  open with a load-change check, run the most sensitive first, cross-check a failure with the memory at
+  stock (curve or memory — measured, not guessed) and restart with the failed test; failed points are
+  learned per card (forget on the GPU page); a closed FurMark window repeats the run; a pre-start check,
+  the time left, the goal checked after step-backs; Start / Abort share one button; the procedure as
+  numbered steps; ping times read in every Windows language.
+- **Audit 2026-10-22** — closing the app ends a running hardness / internal test (FurMark windows ran on);
+  registry backups include the GPU and disk keys again; an encoder load whose kernels can't be compiled
+  counts as "no encoder"; only real profiles are exported; "destination host unreachable" counts as no
+  answer; a cleared event log no longer blinds the live watch; BIOS checks in English.
+- **Update 2026-10-22** — the tuner and the stress test page never load the GPU at the same time;
+  update notes and the installer in English and German; durations of the tuner modes corrected. Live tweak
+  status as in v1: every check runs again (the batch had grown past Windows' command-line limit), counts and
+  presets show what is active on the system; snapshot & compare; a restore point before app removals;
+  suggested apps really stopped on Home / Pro; disk and network throughput on the dashboard.
+
+</details>
 
 <details>
 <summary><b>Development log — rounds 8–33</b> (one or two lines per round)</summary>
