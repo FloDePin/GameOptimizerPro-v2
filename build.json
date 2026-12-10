@@ -1,6 +1,6 @@
 {
-  "build": 60,
-  "date": "2026-12-08",
-  "notes": "Sicherheitsprüfung: Ein GPU-Profil, das auf einer anderen Grafikkarte eingestellt wurde (Import), fragt nach, bevor es in Afterburner geht. Ein Update, das ausgepackt viel zu groß wäre, wird vor dem Auspacken abgelehnt.",
-  "notes_en": "Security check: a GPU profile tuned on another graphics card (an import) asks before it goes into Afterburner. An update that would unpack to far too much is refused before unpacking."
+  "build": 61,
+  "date": "2026-12-10",
+  "notes": "Python 3.14: Ohne Python bietet der erste Start jetzt Python 3.14 an — für 3.12 und 3.13 baut python.org keine Windows-Installer mehr. Ein installiertes Python 3.11 bis 3.13 läuft weiter.",
+  "notes_en": "Python 3.14: without Python, the first start now offers Python 3.14 — python.org builds no Windows installers for 3.12 and 3.13 any more. An installed Python 3.11 to 3.13 keeps working."
 }

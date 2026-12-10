@@ -177,7 +177,7 @@ GameOptimizerPro/
 ├── GameOptimizerPro.bat      ← Launcher (PowerShell Start-Process, versteckt, UAC)
 ├── install.bat               ← Abhängigkeits-Installer (inkl. optionalem cupy)
 ├── _stress_worker.py         ← GPU-Stresstest-Subprozess
-├── tools/find_python.cmd     ← Findet das python.org-Python (nie das aus dem Store); bietet 3.12 an
+├── tools/find_python.cmd     ← Findet das python.org-Python (nie das aus dem Store); bietet 3.14 an
 ├── core/
 │   ├── nvtune_core.py        ← GPU-Monitor (NVML + MAHM), Afterburner-Controller
 │   ├── nvtune_tuner.py       ← Auto-Tuner: Rundum (eigene V/F-Kurve) + Schnell (OC + UV), Speicher; TDR- + Fehlererkennung

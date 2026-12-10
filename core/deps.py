@@ -183,9 +183,9 @@ def explain(output: str) -> str:
                   "download its components. Check the connection and start again.")
     if "could not find a version that satisfies" in o or "no matching distribution" in o:
         ver = f"{sys.version_info.major}.{sys.version_info.minor}"
-        return _t(f"Ein benötigtes Paket gibt es für Python {ver} nicht. Bitte Python 3.12 von python.org "
+        return _t(f"Ein benötigtes Paket gibt es für Python {ver} nicht. Bitte Python 3.14 von python.org "
                   "installieren und neu starten.",
-                  f"A required package is not available for Python {ver}. Please install Python 3.12 from "
+                  f"A required package is not available for Python {ver}. Please install Python 3.14 from "
                   "python.org and start again.")
     if "permission" in o or "access is denied" in o or "zugriff verweigert" in o:
         return _t("Keine Schreibrechte im Python-Ordner — GameOptimizerPro.bat starten (fragt nach "
@@ -280,8 +280,8 @@ def ensure(gui: bool = True) -> bool:
     not — the caller ends the start then."""
     if sys.version_info < MIN_PYTHON:
         ver = f"{sys.version_info.major}.{sys.version_info.minor}"
-        text = _t(f"Python {ver} ist zu alt für GameOptimizerPro — bitte Python 3.12 von python.org installieren.",
-                  f"Python {ver} is too old for GameOptimizerPro — please install Python 3.12 from python.org.")
+        text = _t(f"Python {ver} ist zu alt für GameOptimizerPro — bitte Python 3.14 von python.org installieren.",
+                  f"Python {ver} is too old for GameOptimizerPro — please install Python 3.14 from python.org.")
         _message(text) if gui else print(text)
         return False
     specs = missing()

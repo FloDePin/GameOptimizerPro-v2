@@ -179,7 +179,7 @@ GameOptimizerPro/
 ├── install.bat               ← Dependency installer (incl. the optional cupy)
 ├── _stress_worker.py         ← GPU stress test subprocess
 ├── requirements.txt          ← Python dependencies (core/deps.py installs missing ones at start)
-├── tools/find_python.cmd     ← Finds the python.org Python (never the Store one); offers to install 3.12
+├── tools/find_python.cmd     ← Finds the python.org Python (never the Store one); offers to install 3.14
 ├── .github/
 │   └── workflows/
 │       └── ci.yml            ← GitHub Actions CI (syntax & registry checks)

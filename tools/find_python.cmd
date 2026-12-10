@@ -2,7 +2,7 @@
 :: Finds the classic python.org Python for GameOptimizerPro.bat and install.bat - NOT the
 :: Microsoft Store one (UAC starts python.exe there instead of pythonw.exe, and pip installs
 :: into another folder). Sets PYW (pythonw.exe) and PY (python.exe); both empty without one.
-:: Argument "offer": when there is none, offer to install Python 3.12 with winget (asks first).
+:: Argument "offer": when there is none, offer to install Python 3.14 with winget (asks first).
 set "PYW="
 set "PY="
 call :search
@@ -32,13 +32,13 @@ echo  GameOptimizerPro braucht Python 3 (kostenlos, von python.org).
 echo.
 where winget >nul 2>nul
 if errorlevel 1 goto :manual
-choice /C JYN /M "Install Python 3.12 automatically now? / Python 3.12 jetzt automatisch installieren? (J/Y = yes/ja, N = no/nein)"
+choice /C JYN /M "Install Python 3.14 automatically now? / Python 3.14 jetzt automatisch installieren? (J/Y = yes/ja, N = no/nein)"
 if errorlevel 3 goto :manual
 echo.
-echo  Installing Python 3.12 (one time) ... / Installiere Python 3.12 (einmalig) ...
-winget install -e --id Python.Python.3.12 --scope user --silent --accept-package-agreements --accept-source-agreements
+echo  Installing Python 3.14 (one time) ... / Installiere Python 3.14 (einmalig) ...
+winget install -e --id Python.Python.3.14 --scope user --silent --accept-package-agreements --accept-source-agreements
 call :search
-if not defined PYW winget install -e --id Python.Python.3.12 --silent --accept-package-agreements --accept-source-agreements
+if not defined PYW winget install -e --id Python.Python.3.14 --silent --accept-package-agreements --accept-source-agreements
 if not defined PYW call :search
 if defined PYW exit /b 0
 echo.

@@ -35,7 +35,7 @@
 ## Installation in 4 Schritten
 
 1. Oben **Code → Download ZIP** klicken und in einen eigenen Ordner entpacken, z. B. `C:\Tools\GameOptimizerPro`.
-2. **`GameOptimizerPro.bat`** doppelklicken und die Windows-Abfrage bestätigen. Der erste Start richtet sich selbst ein: ohne Python bietet er die Installation von Python 3.12 an (fragt vorher), danach lädt er die benötigten Pakete (einmalig, ca. eine Minute). Danach aktualisiert sich die App selbst (*Einstellungen → Nach Updates suchen*) — nur mit Updates, die der Entwickler signiert hat.
+2. **`GameOptimizerPro.bat`** doppelklicken und die Windows-Abfrage bestätigen. Der erste Start richtet sich selbst ein: ohne Python bietet er die Installation von Python 3.14 an (fragt vorher), danach lädt er die benötigten Pakete (einmalig, ca. eine Minute). Danach aktualisiert sich die App selbst (*Einstellungen → Nach Updates suchen*) — nur mit Updates, die der Entwickler signiert hat.
 3. Für die GPU-Last des Tuners: **`install.bat`** doppelklicken und bei der GPU-Last-Frage **J** wählen (`cupy`, ca. 1–2 GB, kein CUDA-Toolkit nötig).
 4. Für den GPU-Tuner: [MSI Afterburner](https://www.msi.com/Landing/afterburner/graphics-cards) installieren und einrichten (unten). Empfohlen: [FurMark 2](https://geeks3d.com/furmark/) in einen Ordner `FurMark_win64` neben der App legen — der Tuner vergleicht mit dessen Benchmark.
 
@@ -99,13 +99,13 @@ Die App greift nie in Dateien oder Speicher eines Spiels ein; sie ändert nur Wi
 
 ## Voraussetzungen
 
-Windows 10 / 11 · Python 3.11+ (der Launcher bietet Python 3.12 an) · Admin-Rechte (der Launcher fragt per UAC) · für den GPU-Tuner: eine NVIDIA-Karte, MSI Afterburner und `cupy` (`install.bat` bietet es an); FurMark 2 empfohlen.
+Windows 10 / 11 · Python 3.11+ (der Launcher bietet Python 3.14 an) · Admin-Rechte (der Launcher fragt per UAC) · für den GPU-Tuner: eine NVIDIA-Karte, MSI Afterburner und `cupy` (`install.bat` bietet es an); FurMark 2 empfohlen.
 
 ## Mehr
 
 - 📖 [Alle Funktionen im Detail](docs/FEATURES.de.md) — samt Projektstruktur
 - 📜 [Changelog](CHANGELOG.md) (Englisch)
-- 🧪 2254 automatische Prüfungen in 55 Test-Suiten (`python tests\run_all_tests.py`), vor jedem Push
+- 🧪 2270 automatische Prüfungen in 56 Test-Suiten (`python tests\run_all_tests.py`), vor jedem Push
 - 🤝 Pull Requests sind willkommen — bei größeren Änderungen bitte zuerst ein Issue öffnen.
 
 <div align="center">

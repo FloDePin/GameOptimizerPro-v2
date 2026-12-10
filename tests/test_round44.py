@@ -272,7 +272,7 @@ check(deps.console_python(r"C:\Py\pythonw.exe") in (r"C:\Py\pythonw.exe", r"C:\P
       and deps.console_python(sys.executable) == sys.executable, "pip runs in the console interpreter")
 deps._lang = lambda: "de"
 check("Internet" in deps.explain("ERROR: ... getaddrinfo failed ...")
-      and "Python 3.12" in deps.explain("ERROR: No matching distribution found for x")
+      and "Python 3.14" in deps.explain("ERROR: No matching distribution found for x")
       and "Administrator" in deps.explain("ERROR: [WinError 5] Access is denied")
       and "pip" in deps.explain("python.exe: No module named pip")
       and "install.bat" in deps.explain("something else"), "failures explained in plain words")
@@ -340,7 +340,7 @@ fp = open(os.path.join(ROOT, "tools", "find_python.cmd"), "rb").read()
 check(b'tools\\find_python.cmd" offer' in bat and b"-m core.deps" in bat and b'tools\\find_python.cmd" offer' in inst,
       "both batch files use the shared Python search; the launcher sets up the packages")
 check(all(x.count(b"\r\n") == x.count(b"\n") for x in (bat, inst, fp)), "batch files have CRLF line endings")
-check(b"WindowsApps" in fp and b"pythoncore-%%V-64" in fp and b"Python.Python.3.12" in fp and b"choice /C JYN" in fp,
+check(b"WindowsApps" in fp and b"pythoncore-%%V-64" in fp and b"Python.Python.3.14" in fp and b"choice /C JYN" in fp,
       "Python search: never the Store one, the install manager too; installing Python is asked first")
 if os.name == "nt":
     wrap = Path(TMP) / "fp_wrap.cmd"

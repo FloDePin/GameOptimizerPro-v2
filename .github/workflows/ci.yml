@@ -14,7 +14,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.14"
 
       - name: Byte-compile all Python sources
         run: python -m py_compile GameOptimizerPro.py _stress_worker.py core/*.py ui/*.py tools/*.py tests/*.py tests/fakecupy/cupy/*.py
@@ -55,7 +55,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.14"
 
       - name: Install the requirements (also checks that the version bounds resolve)
         run: python -m pip install --disable-pip-version-check -r requirements.txt
@@ -77,6 +77,9 @@ jobs:
 
       - name: Round 52 checks (profile from another card, update size limits)
         run: python tests/test_round52.py
+
+      - name: Round 53 checks (Python 3.14 offered and tested)
+        run: python tests/test_round53.py
 
       - name: Technical check (backup coverage, ids, languages, unsafe calls)
         run: python tools/technikcheck.py --quick
