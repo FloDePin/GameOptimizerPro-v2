@@ -41,13 +41,24 @@ class SettingsTab(Page):
         st.pack(**pad)
         self.v_autostart = tk.BooleanVar(value=False)
         self.sw_autostart = ctk.CTkSwitch(
-            st.body, text=tr("Mit Windows starten (geplante Aufgabe — ohne UAC-Abfrage beim Booten)",
-                             "Start with Windows (scheduled task — no UAC prompt at boot)"),
+            st.body, text=tr("Mit Windows starten (ohne Abfrage beim Anmelden)",
+                             "Start with Windows (no prompt at sign-in)"),
             variable=self.v_autostart, command=self._toggle_autostart, font=ctk_font(13),
             progress_color=ACC, state="disabled")
         self.sw_autostart.pack(anchor="w", pady=4)
-        if self.startup_loader:
-            run_async(self, self.startup_loader.is_autostart_enabled, self._show_autostart)
+        self.v_autostart_admin = tk.BooleanVar(value=False)
+        self.sw_autostart_admin = ctk.CTkSwitch(
+            st.body, text=tr("… mit Administratorrechten", "… with administrator rights"),
+            variable=self.v_autostart_admin, command=self._toggle_autostart_admin, font=ctk_font(13),
+            progress_color=AMBER, state="disabled")
+        self.sw_autostart_admin.pack(anchor="w", padx=(26, 0), pady=(0, 2))
+        WrapLabel(st.body, text=tr(
+            "Ohne Administratorrechte laufen Anzeige, Tray und GPU-Wächter. Für Tweaks, Tunes und GPU-Profile unten "
+            "links auf „Ohne Admin-Rechte“ klicken: Die App startet dann als Administrator neu.",
+            "Without administrator rights the monitoring, the tray and the GPU watchdog run. For tweaks, tunes and GPU "
+            "profiles click 'Not elevated' at the bottom left: the app then restarts as administrator."),
+            font=F_XS, fg=DIM, bg=CARD_BG, justify="left", anchor="w").pack(fill="x", padx=(26, 0), pady=(0, 6))
+        self._load_autostart()
 
         self.v_load_startup = tk.BooleanVar(value=bool(app_settings.get("load_startup_profile", True)))
         self.sw_load_startup = ctk.CTkSwitch(
@@ -197,25 +208,59 @@ class SettingsTab(Page):
 
     # ── Start ─────────────────────────────────────────────────────────────────
 
-    def _show_autostart(self, enabled):
-        self.v_autostart.set(enabled is True)
+    def _load_autostart(self):
+        sl = self.startup_loader
+        if not sl:
+            return
+
+        def read():
+            on = sl.is_autostart_enabled() is True
+            return on, on and getattr(sl, "autostart_is_admin", lambda: False)() is True
+        run_async(self, read, self._show_autostart)
+
+    def _show_autostart(self, state):
+        on, admin = state if isinstance(state, tuple) else (False, False)
+        self.v_autostart.set(on)
+        self.v_autostart_admin.set(admin)
         self.sw_autostart.configure(state="normal")
+        self.sw_autostart_admin.configure(state="normal" if on else "disabled")
 
     def _toggle_autostart(self):
-        if not self.startup_loader:
+        self._set_autostart(bool(self.v_autostart.get()), False)
+
+    def _toggle_autostart_admin(self):
+        admin = bool(self.v_autostart_admin.get())
+        if admin and not messagebox.askyesno(
+                tr("Mit Administratorrechten starten?", "Start with administrator rights?"),
+                tr("Die App startet dann bei jeder Anmeldung mit Administratorrechten, ohne dass Windows fragt.\n\n"
+                   "Der Nachteil: Ein Schadprogramm in deinem Konto könnte die Dateien der App oder von Python ändern und "
+                   "bekäme so bei der nächsten Anmeldung ebenfalls Administratorrechte.\n\n"
+                   "Nötig ist das nur, wenn beim Start ein GPU-Profil geladen oder Tweaks geprüft werden sollen. "
+                   "Trotzdem einschalten?",
+                   "The app then starts with administrator rights at every sign-in, without Windows asking.\n\n"
+                   "The downside: malware in your account could change the files of the app or of Python and would get "
+                   "administrator rights at the next sign-in as well.\n\n"
+                   "It is only needed to load a GPU profile or to check the tweaks at start-up. Switch it on anyway?"),
+                icon="warning", default="no", parent=self):
+            self.v_autostart_admin.set(False)
             return
-        want = bool(self.v_autostart.get())
-        self.sw_autostart.configure(state="disabled")
+        self._set_autostart(True, admin)
+
+    def _set_autostart(self, want: bool, admin: bool):
+        sl = self.startup_loader
+        if not sl:
+            return
+        for sw in (self.sw_autostart, self.sw_autostart_admin):
+            sw.configure(state="disabled")
 
         def done(ok):
-            self.sw_autostart.configure(state="normal")
             if ok is not True:
-                messagebox.showerror(
-                    "Autostart",
-                    tr("Konnte den Autostart nicht einrichten.\n"
-                    "Stelle sicher, dass GameOptimizerPro als Administrator läuft.", "Could not set up the autostart.\nMake sure GameOptimizerPro runs as administrator."))
-                self.v_autostart.set(not want)
-        run_async(self, lambda: self.startup_loader.set_autostart(want), done)
+                messagebox.showerror("Autostart", getattr(sl, "last_error", "") or tr(
+                    "Konnte den Autostart nicht einrichten.\n"
+                    "Stelle sicher, dass GameOptimizerPro als Administrator läuft.",
+                    "Could not set up the autostart.\nMake sure GameOptimizerPro runs as administrator."))
+            self._load_autostart()                # what Windows really has now
+        run_async(self, (lambda: sl.set_autostart(True, admin=True)) if admin else (lambda: sl.set_autostart(want)), done)
 
     def _check_updates_now(self):
         """Same flow as at start-up, but it also says "up to date" / "offline"."""

@@ -470,8 +470,10 @@ check(done and env["GOP_TASK_EXE"] == EXE and env["GOP_TASK_SCRIPT"] == SCRIPT a
 print("package bound, texts, report")
 bound = next(x for x in Path("requirements.txt").read_text().splitlines() if x.startswith("customtkinter"))
 check(f'"install", "{bound}"]' in Path("GameOptimizerPro.py").read_text(encoding="utf-8"), f"the emergency install uses the same bounds ({bound})")
+from core import tweak_presets as TP  # noqa: E402
 from core.tweak_i18n import TWEAK_DESC_EN  # noqa: E402
-check("Ehrlich" in by_id["disable_prefetch"].desc and "Honestly" in TWEAK_DESC_EN["disable_prefetch"], "SysMain: the text names the downside (DE and EN)")
+check("Ehrlich" in by_id["disable_prefetch"].desc and "Honestly" in TWEAK_DESC_EN["disable_prefetch"]
+      and "disable_prefetch" not in TP._TIER_HARD, "SysMain: the text names the downside (DE and EN), in no tier")
 
 
 def lines(boot, tpm):

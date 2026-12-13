@@ -53,6 +53,7 @@ class TweakRunner:
         self.last_superseded: list[str] = []
         self.last_note = ""                  # what the last successful revert has to add ("" = nothing)
         self._removed: set = set()           # dropped this session (a late merge must not bring them back)
+        self._starting: dict[str, str] = {}  # its script runs right now: in the file already, not in the list
         self._state_ok = True
         self._applied: dict[str, str] = self._load_state()
         self._prior = tweak_prior.PriorStore(self._log_dir / "tweak_before.json")
@@ -126,7 +127,8 @@ class TweakRunner:
                 self._save_state()
         return gone
 
-    def _save_state(self):
+    def _save_state(self) -> bool:
+        """-> True when the list is on disk."""
         from core import safe_json
         with self._lock:
             if not self._state_ok:
@@ -136,13 +138,13 @@ class TweakRunner:
                 except safe_json.Unreadable:
                     self.logger.warning("applied_tweaks.json still not readable — the change is "
                                         "kept in memory, the file is not overwritten")
-                    return
+                    return False
                 merged = {k: v for k, v in (disk if isinstance(disk, dict) else {}).items()
                           if k not in self._removed}
                 merged.update(self._applied)
                 self._applied = merged
                 self._state_ok = True
-            safe_json.write(self._state_file, self._applied)
+            return safe_json.write(self._state_file, {**self._starting, **self._applied})
 
     def is_applied(self, tweak_id: str) -> bool:
         return tweak_id in self._applied
@@ -169,6 +171,30 @@ class TweakRunner:
             self.forget([tweak_id])
         return ok, out
 
+    def _begin(self, tweak: Tweak, before: dict, missing: list) -> str:
+        """Before the script changes anything: the values from before and the tweak itself on disk — a file
+        that can't be written, or an app that ends meanwhile, must not cost the way back (round 55).
+        -> "" or why nothing may be changed."""
+        from core.tweaks import alternatives_of
+        if missing:
+            return _tr(f"Nichts geändert: Der jetzige Wert ist nicht lesbar, ein Zurücksetzen wäre unvollständig ({missing[0]})",
+                       f"Nothing changed: the current value can't be read, a revert would be incomplete ({missing[0]})")
+        refused = _tr("Nichts geändert: Der jetzige Wert ließ sich nicht sichern (Datei gesperrt, Laufwerk voll oder Ordner "
+                      "schreibgeschützt?). Bitte noch einmal versuchen.",
+                      "Nothing changed: the current value could not be saved (file locked, drive full or folder "
+                      "write-protected?). Please try again.")
+        with self._lock:
+            again = tweak.id in self._applied
+            if not self._prior.begin(tweak.id, before, [t for t in alternatives_of(tweak.id) if t in self._applied]):
+                return refused
+            if not again:
+                self._starting[tweak.id] = datetime.now().isoformat()
+                if not self._save_state():
+                    del self._starting[tweak.id]
+                    self._prior.cancel(tweak.id)
+                    return refused
+        return ""
+
     def apply(
         self,
         tweak: Tweak,
@@ -177,17 +203,28 @@ class TweakRunner:
         """Apply a tweak. Returns (success, output)."""
         cmd = tweak.ps_command.strip()
         again = tweak.id in self._applied    # after a drift: what was there before the first time still counts
-        before = self._prior.originals(tweak.id, tweak_prior.capture(tweak))
+        missing: list = []
+        before = self._prior.originals(tweak.id, tweak_prior.capture(tweak, missing))
+        self.last_superseded = []
+        refused = self._begin(tweak, before, missing)
+        if refused:
+            self.logger.warning(f"APPLY {tweak.id}: NOT STARTED | {refused}")
+            if on_result:
+                on_result(tweak.id, False, refused)
+            return False, refused
         ok, out = self._run_ps(cmd, getattr(tweak, "timeout_s", 60))
         self.logger.info(f"APPLY {tweak.id}: {'OK' if ok else 'FAIL'} | {out[:200]}")
-        self.last_superseded = []
         if not ok:
             # timed out or stopped half-way: what it had changed by then is not what the user had —
             # a second, successful apply noted exactly that as "before" (round 54)
             self._prior.failed(tweak.id, before)
+            with self._lock:
+                if self._starting.pop(tweak.id, None):
+                    self._save_state()
         else:
             from core.tweaks import alternatives_of
             with self._lock:
+                self._starting.pop(tweak.id, None)
                 # an either-or alternative is replaced by this one (e.g. DNS)
                 self.last_superseded = [t for t in alternatives_of(tweak.id)
                                         if t in self._applied]
@@ -234,7 +271,11 @@ class TweakRunner:
         if ok and (tweak.id in self._applied or not self._state_ok):
             with self._lock:
                 self._drop(tweak.id)
-                self._save_state()
+                if not self._save_state():
+                    self.last_note = _tr("zurückgesetzt, aber nicht vermerkt (Datei gesperrt?) — nach einem Neustart der App "
+                                         "kann er wieder als angewendet dastehen",
+                                         "reverted, but not recorded (file locked?) — after a restart of the app it may be "
+                                         "listed as applied again")
         if on_result: on_result(tweak.id, ok, out)
         return ok, out
 

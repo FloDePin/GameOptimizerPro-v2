@@ -54,7 +54,7 @@ _HARD_EXTRA = [
     # (Xbox apps here, not in Mittel: removing them ends the Xbox sign-in of Game Pass / Store games)
     "remove_xbox", "remove_copilot", "remove_recall", "remove_onedrive",
     "disable_wpbt", "disable_ai_text_image_gen",
-    "disable_prefetch", "disable_search_indexing", "disable_usb_suspend",
+    "disable_search_indexing", "disable_usb_suspend",
     "disable_power_throttling", "disable_bg_throttle", "reduce_process_count",
     "dns_cloudflare", "flush_dns",
     "disable_audio_enhancements", "disable_audio_exclusive_lock", "disable_nahimic",
@@ -75,6 +75,7 @@ _HARD_EXTRA = [
 # both, and reverting one left the other in effect; disable_bg_throttle works on every edition.
 # Round 50: disable_fullscreen_opt (Microsoft measured the same performance with and without) and disable_lso
 # (only concerns large uploads) are for single cases, in no preset.
+# Round 55: disable_prefetch is in no preset: no proven gain, programs can start more slowly without SysMain.
 
 _TIER_MEDIUM = _TIER_MINIMAL + _MEDIUM_EXTRA
 _TIER_HARD   = _TIER_MINIMAL + _MEDIUM_EXTRA + _HARD_EXTRA
@@ -199,11 +200,10 @@ BUILTIN_PRESETS: list[TweakPreset] = [
         id="performance",
         name="Performance",
         icon="⚡",
-        desc="Allgemeine Windows Performance: Ultimate Performance Plan, Prefetch/Superfetch aus (SSD), Animationen aus, Such-Index aus, USB Suspend aus.",
+        desc="Allgemeine Windows Performance: Ultimate Performance Plan, Animationen aus, Such-Index aus, USB Suspend aus.",
         color="#ef4444",
         tweak_ids=[
             "ultimate_performance",
-            "disable_prefetch",
             "visual_effects_perf",
             "disable_search_indexing",
             "disable_usb_suspend",

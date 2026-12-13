@@ -1,6 +1,6 @@
 {
-  "build": 62,
+  "build": 63,
   "date": "2026-12-13",
-  "notes": "Zurücksetzen gründlich geprüft: Auch nach einem halb gescheiterten Tweak kommen deine eigenen Werte zurück, dazu Windows-Töne, Energieplan und Auslagerungsdatei. Was nicht klappt, wird jetzt gemeldet. Der Autostart überlebt einen Wechsel der Python-Version, der Health Report zeigt Secure Boot und TPM.",
-  "notes_en": "Every revert checked: your own values come back even after a tweak that failed half-way, and so do the Windows sounds, the power plan and the pagefile. What does not work is reported now. The autostart survives a new Python version, the health report shows Secure Boot and TPM."
+  "notes": "Vorherige Werte werden gesichert, bevor ein Tweak etwas ändert — klappt das nicht, bleibt alles, wie es ist. Der Autostart läuft ohne Administratorrechte, außer du wählst sie. Ein Spielprofil, das Windows nicht löschen lässt, wird gemeldet. Prefetch/SysMain ist in keinem Preset mehr.",
+  "notes_en": "Earlier values are saved before a tweak changes anything — if that fails, everything stays as it is. The autostart runs without administrator rights unless you choose them. A game profile Windows won't remove is reported. Prefetch/SysMain is in no preset any more."
 }

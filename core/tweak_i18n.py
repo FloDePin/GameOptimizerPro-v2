@@ -415,7 +415,7 @@ PRESET_DESC_EN: dict[str, str] = {
     "network":
         "Optimises network latency: disable Nagle, DNS to Cloudflare, network throttling off, enable RSS. A noticeable difference in online games.",
     "performance":
-        "General Windows performance: Ultimate Performance plan, Prefetch/Superfetch off (SSD), animations off, search index off, USB suspend off.",
+        "General Windows performance: Ultimate Performance plan, animations off, search index off, USB suspend off.",
     "win11_classic":
         "Restores the classic Windows 10 feel on Windows 11: right-click menu, taskbar icons left, widgets off, snap suggestions off.",
     "all_safe":

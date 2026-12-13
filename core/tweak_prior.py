@@ -14,6 +14,10 @@ Tweaks that keep their own copy (…\\Software\\GameOptimizerPro in the registry
 Round 54: a value is never forgotten while it could still be needed. A tweak that failed half-way leaves
 what it had already changed as "pending" (value before + value it left behind): the next apply takes the
 real original from there. A value that could not be written back stays noted, and the revert says so.
+
+Round 55: the values are on disk BEFORE the tweak changes anything ("started"). They used to be written
+afterwards, and a write that failed (file locked, disk full) or an app that ended meanwhile lost them without
+a word. Can't they be read or written, the tweak is not applied.
 """
 
 from __future__ import annotations
@@ -56,6 +60,7 @@ EXTRA = {
 # tweaks whose "revert" is nothing but the value from before (what they set is Windows' default)
 ONLY_PRIOR = {"power_balanced", "pagefile_system_managed"}
 PENDING = "~pending"
+STARTED = "~started"
 
 _SOUNDS = "HKCU\\AppEvents\\Schemes"
 _TCPIP = "HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces"
@@ -231,15 +236,21 @@ def write(target: str, value):
         winreg.SetValueEx(k, name, 0, vtype, data)
 
 
-def capture(tweak) -> dict:
-    """{target: value now}; a value that can't be read is left out."""
+def capture(tweak, missing: list | None = None) -> dict:
+    """{target: value now}; a value that can't be read is left out and named in `missing`."""
     if not winreg:
         return {}
+    unread = []
     try:
         live = live_targets(tweak)
-    except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+    except (OSError, KeyError, ValueError, subprocess.SubprocessError) as e:
         live = []
-    return _read_all(targets(tweak) + live)
+        unread.append(str(e))
+    names = targets(tweak) + live
+    out = _read_all(names)
+    if missing is not None:
+        missing += unread + [t for t in names if t not in out]
+    return out
 
 
 def _whole(before: dict, note: dict) -> dict:
@@ -264,7 +275,9 @@ def _read_all(names) -> dict:
 
 class PriorStore:
     """logs/tweak_before.json: {tweak id: {target: value before}}, and under PENDING the tweaks that are not
-    applied but left something changed: {tweak id: {target: [value before, value left behind]}}."""
+    applied but left something changed: {tweak id: {target: [value before, value left behind]}}. Under STARTED
+    the tweak whose script runs right now: {tweak id: {target: value before}} — found at the next start only
+    when the app ended meanwhile or the result could not be written."""
 
     def __init__(self, path: Path):
         self._path = path
@@ -274,8 +287,65 @@ class PriorStore:
     def _load(self) -> dict:
         if self._data is None:
             data = safe_json.read(self._path, {}, strict=True)        # unreadable right now: raises, tried again
-            self._data = data if isinstance(data, dict) else {}
+            data = data if isinstance(data, dict) else {}
+            started = data.pop(STARTED, None)
+            if isinstance(started, dict):
+                for tweak_id, before in started.items():              # never finished: what it changed is pending
+                    if isinstance(before, dict):
+                        self._settle(data, tweak_id, before, _read_all(before))
+                self._save(data)
+            self._data = data
         return self._data
+
+    def _save(self, data: dict) -> bool:
+        return safe_json.write(self._path, data)
+
+    def _settle(self, data: dict, tweak_id: str, before: dict, now: dict) -> bool:
+        """A tweak that did not finish: what it did change until then is pending."""
+        noted = data.get(tweak_id) or {}
+        note = _whole(before, {t: v for t, v in before.items() if t in now and now[t] != v})
+        entry = {t: e for t, e in (self._pending(data).get(tweak_id) or {}).items() if t not in now}
+        entry.update({t: [v, now[t]] for t, v in note.items() if t in now and t not in noted})
+        return self._set_pending(data, tweak_id, entry)
+
+    def _end(self, data: dict, tweak_id: str) -> bool:
+        """The script is done -> True when it was noted as started (the caller writes the file)."""
+        started = dict(data.get(STARTED) or {})
+        if started.pop(tweak_id, None) is None:
+            return False
+        data.pop(STARTED, None)
+        if started:
+            data[STARTED] = started
+        return True
+
+    def begin(self, tweak_id: str, before: dict, replaced=()) -> bool:
+        """Right before the script runs: the values from before on disk. False: not possible — then
+        nothing may be changed. replaced: as in remember()."""
+        with self._lock:
+            try:
+                data = self._load()
+            except safe_json.Unreadable:
+                return False
+            note = dict(before)
+            for old in replaced:
+                note.update(data.get(old) or {})
+            if not note:
+                return True                           # nothing it could put back
+            data[STARTED] = {**(data.get(STARTED) or {}), tweak_id: note}
+            if self._save(data):
+                return True
+            self._end(data, tweak_id)
+            return False
+
+    def cancel(self, tweak_id: str):
+        """begin() without a script run after it."""
+        with self._lock:
+            try:
+                data = self._load()
+                if self._end(data, tweak_id):
+                    self._save(data)
+            except safe_json.Unreadable:
+                pass
 
     def _pending(self, data: dict) -> dict:
         p = data.get(PENDING)
@@ -316,15 +386,16 @@ class PriorStore:
                 for old in [*replaced, *([tweak.id] if keep else [])]:
                     note.update(data.get(old) or {})
                 changed = self._set_pending(data, tweak.id, {})
+                changed = self._end(data, tweak.id) or changed
                 if note != (data.get(tweak.id) or {}):
                     data.pop(tweak.id, None)
                     if note:
                         data[tweak.id] = note
                     changed = True
                 if changed:
-                    safe_json.write(self._path, data)
+                    self._save(data)                  # not written: begin() left the values on disk
             except safe_json.Unreadable:
-                pass                                  # the revert then writes Windows' default, as before
+                pass
 
     def failed(self, tweak_id: str, before: dict):
         """After an apply that failed or timed out: what it did change until then is not forgotten."""
@@ -332,11 +403,9 @@ class PriorStore:
         with self._lock:
             try:
                 data = self._load()
-                noted = data.get(tweak_id) or {}
-                entry = {t: e for t, e in (self._pending(data).get(tweak_id) or {}).items() if t not in now}
-                entry.update({t: [v, now[t]] for t, v in before.items() if t in now and now[t] != v and t not in noted})
-                if self._set_pending(data, tweak_id, entry):
-                    safe_json.write(self._path, data)
+                ended = self._end(data, tweak_id)
+                if self._settle(data, tweak_id, before, now) or ended:
+                    self._save(data)
             except safe_json.Unreadable:
                 pass
 
@@ -356,7 +425,7 @@ class PriorStore:
             data.pop(tweak_id, None)
             self._set_pending(data, tweak_id, {**(self._pending(data).get(tweak_id) or {}),
                                                **{t: [v, now[t]] for t, v in noted.items() if t in now and now[t] != v}})
-            safe_json.write(self._path, data)
+            self._save(data)
 
     def forget(self, tweak_id: str):
         with self._lock:
@@ -364,14 +433,19 @@ class PriorStore:
                 data = self._load()
                 gone = data.pop(tweak_id, None) is not None
                 if self._set_pending(data, tweak_id, {}) or gone:
-                    safe_json.write(self._path, data)
+                    self._save(data)
             except safe_json.Unreadable:
                 pass
+
+    def _saved(self, tweak_id: str) -> dict:
+        """What revert puts back: the notes, and what an apply that never finished left pending."""
+        data = self._load()
+        return {**{t: e[0] for t, e in (self._pending(data).get(tweak_id) or {}).items()}, **(data.get(tweak_id) or {})}
 
     def noted(self, tweak_id: str) -> bool:
         with self._lock:
             try:
-                return bool(self._load().get(tweak_id))
+                return bool(self._saved(tweak_id))
             except safe_json.Unreadable:
                 return False
 
@@ -380,7 +454,7 @@ class PriorStore:
         is forgotten: the caller keeps the tweak, the next revert tries again)."""
         with self._lock:
             try:
-                saved = dict(self._load().get(tweak_id) or {})
+                saved = self._saved(tweak_id)
             except safe_json.Unreadable as e:
                 return [f"{self._path.name}: {e}"]
         failed = []

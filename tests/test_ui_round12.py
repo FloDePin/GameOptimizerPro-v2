@@ -75,10 +75,13 @@ class FakeAB:
             raw += struct.pack("<fff", *p)
         return _AP.VFCurve.from_hex((raw + bytes(24)).hex().upper()), "Defaults"
 class FakeSL:
-    auto, calls, fail = False, [], False
+    auto, calls, fail, admin, last_error = False, [], False, False, ""
     def is_autostart_enabled(self): return self.auto
-    def set_autostart(self, on):
-        self.calls.append(on)
+    def autostart_is_admin(self): return self.admin
+    def set_autostart(self, on, admin=False):
+        self.calls.append((on, admin) if admin else on)
+        if not self.fail:
+            FakeSL.auto, FakeSL.admin = on, admin
         return not self.fail
     def load_startup_profile(self): return True, "Profil 'Test' geladen"
 from core.hardware import HardwareInfo
@@ -446,6 +449,31 @@ def s_settings():
 def s_settings2():
     st = w._tab_frames["settings"]
     check(FakeSL.calls == [True] and st.v_autostart.get() is True, "autostart switch -> set_autostart(True)")
+    check(st.sw_autostart_admin.cget("state") == "normal" and st.v_autostart_admin.get() is False,
+          "round 55: without administrator rights unless chosen")
+    ANSWERS[:] = [False]
+    st.sw_autostart_admin.toggle()
+    check(FakeSL.calls == [True] and st.v_autostart_admin.get() is False, "administrator rights: asks first, 'no' changes nothing")
+    ANSWERS[:] = [True]
+    st.sw_autostart_admin.toggle()
+
+@step(400)
+def s_settings2b():
+    st = w._tab_frames["settings"]
+    check(FakeSL.calls[-1] == (True, True) and st.v_autostart_admin.get() is True, "'yes': set up with administrator rights")
+    st.sw_autostart_admin.toggle()
+
+@step(400)
+def s_settings2c():
+    st = w._tab_frames["settings"]
+    check(FakeSL.calls[-1] is True and st.v_autostart.get() is True and st.v_autostart_admin.get() is False,
+          "switched off again: autostart stays, with normal rights")
+    lab, asked = w.lbl_admin, []
+    w.request_admin = lambda: asked.append(1) or False
+    w._ask_admin_restart()
+    check(asked == [1] and "Administratorrechte nicht" in w.lbl_status.cget("text") and lab.cget("text").startswith("●"),
+          "restart as administrator refused: the app says so and stays")
+    del w.request_admin
     FakeSL.fail = True
     st.sw_autostart.toggle()
 

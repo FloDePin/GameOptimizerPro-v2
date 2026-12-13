@@ -91,6 +91,7 @@ NO_ADMIN_PROMPT = "--no-admin-prompt"
 # passes AFTER_RESTART: the old instance may still be exiting — wait for it.
 INSTANCE_NAME = os.environ.get("GOP_INSTANCE_NAME", "Local\\GameOptimizerPro_v2")
 AFTER_RESTART = "--after-restart"
+YIELD_WAIT_S = 20.0                  # how long an admin start waits for the one without admin rights to end
 _instance_mutex = []                 # held for the life of the process
 _FINISH_LOCK = threading.Lock()      # the exit's relaunch: one thread does it
 
@@ -122,6 +123,15 @@ def single_instance(wait_s: float = 0.0) -> bool:
         if r in (0, 0x80):                    # WAIT_OBJECT_0 / WAIT_ABANDONED: ours now
             _instance_mutex.append(h)
             return True
+        # Round 55: the autostart runs without admin rights. A start the user allowed as administrator takes
+        # its place instead of only showing a window that can't change anything.
+        ev = k.OpenEventW(0x0002, False, INSTANCE_NAME + "_yield") if is_admin() else None
+        if ev:
+            k.SetEvent(ev)
+            k.CloseHandle(ev)
+            if k.WaitForSingleObject(h, int(YIELD_WAIT_S * 1000)) in (0, 0x80):
+                _instance_mutex.append(h)
+                return True
         ev = k.OpenEventW(0x0002, False, INSTANCE_NAME + "_show")    # EVENT_MODIFY_STATE
         if ev:
             k.SetEvent(ev)
@@ -299,11 +309,15 @@ class GameOptimizerApp:
             self._window.focus_force()
 
     def _listen_for_show(self):
-        """A second start (single_instance) signals this event: show the window.
+        """A second start (single_instance) signals this event: show the window. Without admin rights there
+        is a second one: an administrator's start takes over, this one ends (not during a GPU test).
         Polled on the main thread."""
+        self._yield_evt = None
         try:
             k = _kernel32()
             self._show_evt = k.CreateEventW(None, False, False, INSTANCE_NAME + "_show")
+            if not is_admin():
+                self._yield_evt = k.CreateEventW(None, False, False, INSTANCE_NAME + "_yield")
         except Exception:
             self._show_evt = None
         if not self._show_evt:
@@ -313,6 +327,9 @@ class GameOptimizerApp:
             try:
                 if k.WaitForSingleObject(self._show_evt, 0) == 0:
                     self._show_window()
+                if self._yield_evt and k.WaitForSingleObject(self._yield_evt, 0) == 0 and not self._gpu_busy():
+                    self._shutdown()
+                    return
             except Exception:
                 pass
             try:
@@ -383,6 +400,15 @@ class GameOptimizerApp:
             self._hide()
         else:
             self._exit()
+
+    def _restart_as_admin(self) -> bool:
+        """Windows asks; allowed: the new one waits for this one to end (--after-restart)."""
+        r = ctypes.windll.shell32.ShellExecuteW(
+            None, "runas", gui_python(), f'"{BASE / "GameOptimizerPro.py"}" {AFTER_RESTART}', str(BASE), 1)
+        if r <= 32:                          # refused
+            return False
+        self._shutdown()
+        return True
 
     def _exit(self, icon=None, item=None):
         """Tray menu "Beenden" (and the window X when it quits). pystray accepts
@@ -779,6 +805,7 @@ class GameOptimizerApp:
         from core import errlog
         errlog.tk_hook(self._window)         # a button's error is logged, not lost
         self._window.request_exit = lambda relaunch=False: self._shutdown(relaunch=relaunch)
+        self._window.request_admin = self._restart_as_admin
         # Updates from GitHub (setting "check_updates", default on) — a few
         # seconds after the start, in the background.
         from core import app_settings

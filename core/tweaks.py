@@ -968,7 +968,7 @@ Write-Output "__ULT_ACTIVE__ ($keep), __ULT_NEVER__: $($ult.Count - 1)"
              "nicht mehr vorab. Ehrlich: Einen belegten Gewinn in Spielen gibt es nicht; Programme können danach "
              "langsamer starten, und ohne SysMain gibt es keine Speicherkomprimierung. Sinnvoll, wenn SysMain "
              "Laufwerk oder CPU sichtbar beschäftigt — auf HDDs nicht empfohlen.",
-        category="Windows", group="Performance",
+        category="Windows", group="Performance", risk="moderate",      # not in "All Safe": no proven gain, a downside
         ps_command='''
 Stop-Service SysMain -Force -ErrorAction SilentlyContinue
 Set-Service SysMain -StartupType Disabled -ErrorAction SilentlyContinue

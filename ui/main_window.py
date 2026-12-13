@@ -547,8 +547,12 @@ class GameOptimizerWindow(ctk.CTk):
             admin = bool(ctypes.windll.shell32.IsUserAnAdmin())
         except Exception:
             admin = False
-        tk.Label(bar, text=("● Admin" if admin else tr("● Ohne Admin-Rechte", "● Not elevated")),
-                 font=F_XS, fg=GREEN if admin else AMBER, bg=HEADER_BG).pack(side="left", padx=(14, 10))
+        self.lbl_admin = tk.Label(
+            bar, text=("● Admin" if admin else tr("● Ohne Admin-Rechte — neu starten", "● Not elevated — restart")),
+            font=F_XS, fg=GREEN if admin else AMBER, bg=HEADER_BG, cursor="" if admin else "hand2")
+        self.lbl_admin.pack(side="left", padx=(14, 10))
+        if not admin:
+            self.lbl_admin.bind("<Button-1>", lambda _e: self._ask_admin_restart())
         ctk.CTkButton(bar, text=tr("Log-Ordner", "Log folder"), image=icon_image("folder", TEXT2, 14),
                       compound="left", height=24, width=0, corner_radius=7, font=ctk_font(12),
                       fg_color="transparent", hover_color=HOVER, text_color=TEXT2,
@@ -556,6 +560,13 @@ class GameOptimizerWindow(ctk.CTk):
         self.lbl_status = tk.Label(
             bar, text=tr("Bereit.", "Ready."), font=F_S, fg=DIM, bg=HEADER_BG, anchor="w")
         self.lbl_status.pack(side="left", fill="x", expand=True)
+
+    def _ask_admin_restart(self):
+        """The app restarts as administrator (Windows asks); request_admin: set by the app around the window."""
+        fn = getattr(self, "request_admin", None)
+        if callable(fn) and fn() is not True:
+            self.set_status(tr("Nicht neu gestartet — Windows hat die Administratorrechte nicht erteilt.",
+                               "Not restarted — Windows did not grant administrator rights."))
 
     # ── Drift check (v1: baseline) ────────────────────────────────────────────
 

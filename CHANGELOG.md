@@ -26,11 +26,15 @@ named by version only.
   adapter tweaks, an interrupt view, the BIOS guide for 16 platforms.
 - **App** — new interface with a sidebar, English throughout (German included), no console window,
   updates from GitHub, tray, stress tests (FurMark 1/2, 3DMark, hardness test).
-- 2338 checks in 57 suites, all green.
+- 2405 checks in 58 suites, all green.
 
 <details>
 <summary><b>Updates since the release</b> — 2026-10-22 to 2026-12-13, newest first, one point each</summary>
 
+- **Update 2026-12-13, second** — the values from before are on disk *before* a tweak changes anything: can't they be
+  saved, nothing is changed, and an app that ends in the middle still knows the way back; a game profile Windows
+  does not let go stays in the list and says why; the autostart runs without administrator rights unless you choose
+  them (refused where other accounts of the PC may change the app's files); the SysMain tweak is in no preset any more.
 - **Update 2026-12-13** — every way back checked: a tweak that failed half-way, a value that could not be written
   back, the Windows sounds, a service that hangs while stopping and a game that moved to another folder no longer
   lose what was there before; power plans, the pagefile and per-device values can be reverted to your own ones; the

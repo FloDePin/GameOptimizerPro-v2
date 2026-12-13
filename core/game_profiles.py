@@ -82,13 +82,19 @@ class GameProfileError(Exception):
 
 # ── registry helpers ──────────────────────────────────────────────────────────
 
-def _open(root, sub="", write=False):
+def _open(root, sub="", write=False, strict=False):
+    """The key, None when it isn't there. Any other refusal is raised for a change (write / strict) — it
+    used to look like "not there", and a removal that did nothing was reported as done (round 55)."""
     hive, path = root
     full = path + ("\\" + sub if sub else "")
     access = (winreg.KEY_READ | winreg.KEY_WRITE) if write else winreg.KEY_READ
     try:
         return winreg.OpenKey(hive, full, 0, access | winreg.KEY_WOW64_64KEY)
+    except FileNotFoundError:
+        return None
     except OSError:
+        if write or strict:
+            raise
         return None
 
 
@@ -99,24 +105,28 @@ def _create(root, sub=""):
                               winreg.KEY_READ | winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY)
 
 
-def _get(key, name):
+def _get(key, name, strict=False):
     if key is None:
         return None
     try:
         return winreg.QueryValueEx(key, name)[0]
+    except FileNotFoundError:
+        return None
     except OSError:
+        if strict:
+            raise
         return None
 
 
 def _delete_value(key, name):
     try:
         winreg.DeleteValue(key, name)
-    except OSError:
+    except FileNotFoundError:
         pass
 
 
 def _is_empty(root, sub) -> bool:
-    k = _open(root, sub)
+    k = _open(root, sub, strict=True)
     if k is None:
         return True
     with k:
@@ -128,7 +138,7 @@ def _delete_key(root, sub):
     hive, path = root
     try:
         winreg.DeleteKeyEx(hive, path + "\\" + sub, winreg.KEY_WOW64_64KEY, 0)
-    except OSError:
+    except FileNotFoundError:
         pass
 
 
@@ -184,12 +194,12 @@ def get_profile(exe: str) -> GameProfile | None:
     return next((p for p in list_profiles() if p.exe == exe.lower()), None)
 
 
-def _layer_tokens(path: str) -> list[str]:
-    k = _open(LAYERS_ROOT)
+def _layer_tokens(path: str, strict=False) -> list[str]:
+    k = _open(LAYERS_ROOT, strict=strict)
     if k is None:
         return []
     with k:
-        v = _get(k, path)
+        v = _get(k, path, strict)
     return str(v or "").split()
 
 
@@ -212,17 +222,17 @@ def save(path: str, cpu: int = CPU_HIGH, io_high: bool = True, fso_off: bool = F
     exe = check_path(path)
     path = os.path.normpath(path)
     try:
-        store_new = _open(STORE_ROOT, exe) is None
+        store_new = _open(STORE_ROOT, exe, strict=True) is None
         st = _create(STORE_ROOT, exe)
         with st:
             if store_new:
                 # the state before GameOptimizerPro touched it — restored on remove
-                had_ifeo = _open(IFEO_ROOT, exe) is not None
-                perf = _open(IFEO_ROOT, exe + r"\PerfOptions")
+                had_ifeo = _open(IFEO_ROOT, exe, strict=True) is not None
+                perf = _open(IFEO_ROOT, exe + r"\PerfOptions", strict=True)
                 winreg.SetValueEx(st, "HadIfeo", 0, winreg.REG_DWORD, int(had_ifeo))
                 winreg.SetValueEx(st, "HadPerf", 0, winreg.REG_DWORD, int(perf is not None))
                 for name in _PERF_VALUES:
-                    v = _get(perf, name)
+                    v = _get(perf, name, strict=True)
                     if v is not None:
                         winreg.SetValueEx(st, "Prev" + name, 0, winreg.REG_DWORD, int(v))
                 if perf is not None:
@@ -235,7 +245,7 @@ def save(path: str, cpu: int = CPU_HIGH, io_high: bool = True, fso_off: bool = F
                 # the flag belongs to the path: what the user had set for THIS one (it was noted only once,
                 # for the first path — after a move their own flag was removed or ours stayed, round 54)
                 winreg.SetValueEx(st, "FsoHad", 0, winreg.REG_DWORD,
-                                  int(FSO_FLAG in _layer_tokens(path)))
+                                  int(FSO_FLAG in _layer_tokens(path, strict=True)))
             winreg.SetValueEx(st, "Path", 0, winreg.REG_SZ, path)
             winreg.SetValueEx(st, "Cpu", 0, winreg.REG_DWORD, int(cpu))
             winreg.SetValueEx(st, "Io", 0, winreg.REG_DWORD, int(bool(io_high)))
@@ -253,7 +263,7 @@ def save(path: str, cpu: int = CPU_HIGH, io_high: bool = True, fso_off: bool = F
             else:
                 _delete_value(perf, "IoPriority")
 
-        toks = _layer_tokens(path)
+        toks = _layer_tokens(path, strict=True)
         if fso_off and FSO_FLAG not in toks:
             _set_layer_tokens(path, toks + [FSO_FLAG])
         elif not fso_off and FSO_FLAG in toks and not fso_had:
@@ -267,23 +277,45 @@ def save(path: str, cpu: int = CPU_HIGH, io_high: bool = True, fso_off: bool = F
 
 
 def _drop_fso(path: str, fso_had: bool):
-    toks = _layer_tokens(path)
+    toks = _layer_tokens(path, strict=True)
     if FSO_FLAG in toks and not fso_had:
         _set_layer_tokens(path, [t for t in toks if t != FSO_FLAG])
 
 
+def _check_back(exe: str, rec: dict):
+    """Is everything really back? Only then the note of what was there before may go."""
+    perf = _open(IFEO_ROOT, exe + r"\PerfOptions", strict=True)
+    left = []
+    try:
+        for name in _PERF_VALUES:
+            prev = rec.get("Prev" + name)
+            if _get(perf, name, strict=True) != (None if prev is None else int(prev)):
+                left.append(name)
+    finally:
+        if perf is not None:
+            perf.Close()
+    if rec.get("Path") and not rec.get("FsoHad") and FSO_FLAG in _layer_tokens(str(rec["Path"]), strict=True):
+        left.append(FSO_FLAG)
+    if left:
+        raise GameProfileError(_tr(
+            f"Windows hat das Zurücksetzen nicht übernommen ({', '.join(left)}). Das Profil bleibt in der Liste.",
+            f"Windows did not take the removal ({', '.join(left)}). The profile stays in the list."))
+
+
 def remove(exe: str) -> bool:
-    """Put back what was there before the profile; False when there was none."""
+    """Put back what was there before the profile; False when there was none. The profile only leaves the
+    list once that has really happened."""
     if winreg is None:
         return False
     exe = exe.lower()
-    st = _open(STORE_ROOT, exe)
-    if st is None:
-        return False
-    with st:
-        rec = {n: _get(st, n) for n in ("Path", "HadIfeo", "HadPerf", "FsoHad",
-                                         "PrevCpuPriorityClass", "PrevIoPriority")}
     try:
+        st = _open(STORE_ROOT, exe, strict=True)
+        if st is None:
+            return False
+        with st:
+            rec = {n: _get(st, n, strict=True) for n in ("Path", "HadIfeo", "HadPerf", "FsoHad",
+                                                         "PrevCpuPriorityClass", "PrevIoPriority")}
+        _open(STORE_ROOT, exe, write=True).Close()      # without the right to finish, nothing is started
         perf = _open(IFEO_ROOT, exe + r"\PerfOptions", write=True)
         if perf is not None:
             with perf:
@@ -299,6 +331,7 @@ def remove(exe: str) -> bool:
             _delete_key(IFEO_ROOT, exe)
         if rec.get("Path"):
             _drop_fso(str(rec["Path"]), bool(rec.get("FsoHad")))
+        _check_back(exe, rec)
         _delete_key(STORE_ROOT, exe)
     except PermissionError:
         raise GameProfileError(_tr("Keine Berechtigung — die App braucht Administratorrechte.",

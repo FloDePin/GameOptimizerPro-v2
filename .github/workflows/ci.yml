@@ -84,5 +84,8 @@ jobs:
       - name: Round 54 checks (every way back, on scratch keys and stand-ins)
         run: python tests/test_round54.py
 
+      - name: Round 55 checks (originals saved first, autostart without admin rights)
+        run: python tests/test_round55.py
+
       - name: Technical check (backup coverage, ids, languages, unsafe calls)
         run: python tools/technikcheck.py --quick

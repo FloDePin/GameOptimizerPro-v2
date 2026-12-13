@@ -32,7 +32,7 @@
 
 ## Install in 4 steps
 
-1. Click **Code → Download ZIP** above and extract it to a folder of its own, e.g. `C:\Tools\GameOptimizerPro`.
+1. Click **Code → Download ZIP** above and extract it to a folder of its own in your user folder, e.g. `C:\Users\<you>\GameOptimizerPro` (folders directly on a drive can be changed by every account of the PC).
 2. Double-click **`GameOptimizerPro.bat`** and allow the Windows prompt. The first start sets itself up: without Python it offers to install Python 3.14 (asks first), then it downloads the packages the app needs (once, about a minute). From then on the app updates itself (*Settings → Check for updates*) — only with updates signed by the developer.
 3. For the GPU tuner's load: double-click **`install.bat`** and answer **Y** (yes) to the GPU load question (`cupy`, about 1–2 GB, no CUDA toolkit needed).
 4. For the GPU tuner: install [MSI Afterburner](https://www.msi.com/Landing/afterburner/graphics-cards) and set it up (below). Recommended: put [FurMark 2](https://geeks3d.com/furmark/) into a folder `FurMark_win64` next to the app — the tuner compares with its benchmark.
@@ -103,7 +103,7 @@ Windows 10 / 11 · Python 3.11+ (the launcher offers to install 3.14) · admin r
 
 - 📖 [All features in detail](docs/FEATURES.md) — including the project structure
 - 📜 [Changelog](CHANGELOG.md)
-- 🧪 2338 automated checks in 57 test suites (`python tests\run_all_tests.py`), run before every push
+- 🧪 2405 automated checks in 58 test suites (`python tests\run_all_tests.py`), run before every push
 - 🤝 Pull requests are welcome — for bigger changes please open an issue first.
 
 <div align="center">

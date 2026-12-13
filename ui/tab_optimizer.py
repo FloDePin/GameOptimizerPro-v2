@@ -1460,7 +1460,7 @@ class OptimizerTab(Page):
         if getattr(t, "timeout_s", 60) > 60:
             self.log.append(tr(f"{prefix}{tweak_name(t, current_lang())} … läuft (kann einige Minuten dauern)", f"{prefix}{tweak_name(t, current_lang())} … running (can take a few minutes)"), "dim")
         ok, out = self.runner.apply(t)
-        self.log.append(f"{prefix}{tweak_name(t, current_lang())}: {'✓' if ok else '✗ ' + out[:100]}",
+        self.log.append(f"{prefix}{tweak_name(t, current_lang())}: {'✓' if ok else '✗ ' + out[:300]}",
                         "success" if ok else "error")
         sup = list(self.runner.last_superseded)
         if ok and sup:
