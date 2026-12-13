@@ -1,6 +1,6 @@
 {
-  "build": 61,
-  "date": "2026-12-10",
-  "notes": "Python 3.14: Ohne Python bietet der erste Start jetzt Python 3.14 an — für 3.12 und 3.13 baut python.org keine Windows-Installer mehr. Ein installiertes Python 3.11 bis 3.13 läuft weiter.",
-  "notes_en": "Python 3.14: without Python, the first start now offers Python 3.14 — python.org builds no Windows installers for 3.12 and 3.13 any more. An installed Python 3.11 to 3.13 keeps working."
+  "build": 62,
+  "date": "2026-12-13",
+  "notes": "Zurücksetzen gründlich geprüft: Auch nach einem halb gescheiterten Tweak kommen deine eigenen Werte zurück, dazu Windows-Töne, Energieplan und Auslagerungsdatei. Was nicht klappt, wird jetzt gemeldet. Der Autostart überlebt einen Wechsel der Python-Version, der Health Report zeigt Secure Boot und TPM.",
+  "notes_en": "Every revert checked: your own values come back even after a tweak that failed half-way, and so do the Windows sounds, the power plan and the pagefile. What does not work is reported now. The autostart survives a new Python version, the health report shows Secure Boot and TPM."
 }

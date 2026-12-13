@@ -81,5 +81,8 @@ jobs:
       - name: Round 53 checks (Python 3.14 offered and tested)
         run: python tests/test_round53.py
 
+      - name: Round 54 checks (every way back, on scratch keys and stand-ins)
+        run: python tests/test_round54.py
+
       - name: Technical check (backup coverage, ids, languages, unsafe calls)
         run: python tools/technikcheck.py --quick

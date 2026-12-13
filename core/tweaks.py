@@ -964,7 +964,10 @@ Write-Output "__ULT_ACTIVE__ ($keep), __ULT_NEVER__: $($ult.Count - 1)"
     Tweak(
         id="disable_prefetch",
         name="Disable Prefetch & Superfetch",
-        desc="Deaktiviert SysMain. Sinnvoll bei SSDs — auf HDDs nicht empfohlen.",
+        desc="Schaltet den Dienst SysMain (Superfetch) und das Prefetching ab: Windows lädt oft benutzte Programme "
+             "nicht mehr vorab. Ehrlich: Einen belegten Gewinn in Spielen gibt es nicht; Programme können danach "
+             "langsamer starten, und ohne SysMain gibt es keine Speicherkomprimierung. Sinnvoll, wenn SysMain "
+             "Laufwerk oder CPU sichtbar beschäftigt — auf HDDs nicht empfohlen.",
         category="Windows", group="Performance",
         ps_command='''
 Stop-Service SysMain -Force -ErrorAction SilentlyContinue
@@ -1568,16 +1571,19 @@ exit 0
         name="Power Plan: Balanced",
         desc="Setzt den Energiesparplan auf 'Ausbalanciert' (Windows Standard). Alternative zu 'Höchstleistung' "
              "und 'Ultimative Leistung' — es kann nur ein Plan aktiv sein. Für Ryzen mit zwei Chiplets (7900X3D, "
-             "7950X3D, 9900X, 9950X und deren X3D-Versionen) AMDs Vorgabe, sonst klappt das Kern-Parken nicht.",
+             "7950X3D, 9900X, 9950X und deren X3D-Versionen) AMDs Vorgabe, sonst klappt das Kern-Parken nicht. "
+             "Der Revert stellt den Plan von vorher wieder her.",
         category="Windows", group="Power Plan",
         ps_command='powercfg -setactive 381b4222-f694-41f0-9685-ff5bb260df2e',
+        revert_cmd='exit 0',             # it is Windows' default: only the plan from before (tweak_prior.ONLY_PRIOR)
     ),
     Tweak(
         id="power_high",
         name="Power Plan: High Performance",
         desc="Aktiviert 'Höchstleistung'. Guter Kompromiss zwischen Performance und Stromverbrauch; im "
              "Netzbetrieb gehen Bildschirm und PC nie aus bzw. in den Standby. (Alternative zu "
-             "'Ultimative Leistung' und 'Ausbalanciert' — es kann nur ein Plan aktiv sein.)",
+             "'Ultimative Leistung' und 'Ausbalanciert' — es kann nur ein Plan aktiv sein.) Der Revert "
+             "stellt den Plan von vorher wieder her.",
         category="Windows", group="Power Plan",
         ps_command=r'''
 $g='8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
@@ -1589,6 +1595,8 @@ powercfg /SETACVALUEINDEX $g SUB_SLEEP STANDBYIDLE 0
 powercfg /SETACVALUEINDEX $g SUB_SLEEP HIBERNATEIDLE 0
 powercfg -setactive $g
 ''',
+        # Windows' default; the plan from before comes back through core/tweak_prior.py
+        revert_cmd='powercfg -setactive 381b4222-f694-41f0-9685-ff5bb260df2e',
     ),
     Tweak(
         id="disable_usb_suspend",
@@ -1663,7 +1671,8 @@ powercfg -setactive $g
         id="disable_sound_scheme",
         name="Disable Windows Sound Scheme",
         desc="Schaltet alle Windows-Systemtoene aus (Startup, Error, Notifications). "
-             "Verhindert Audio-Unterbrechungen beim Gaming.",
+             "Verhindert Audio-Unterbrechungen beim Gaming. Der Revert stellt die Töne von vorher wieder her "
+             "(sind sie nicht notiert, die Standardtöne von Windows).",
         category="Audio", group="System Sounds",
         ps_command=(
             "Set-ItemProperty -Path 'HKCU:\\AppEvents\\Schemes' -Name '(Default)' -Value '.None';"
@@ -1672,7 +1681,20 @@ powercfg -setactive $g
             " ForEach-Object { $cur = Join-Path $_.PSPath '.Current';"
             " if (Test-Path $cur) { Set-ItemProperty -Path $cur -Name '(Default)' -Value '' -EA SilentlyContinue } } }"
         ),
-        revert_cmd="Set-ItemProperty -Path 'HKCU:\\AppEvents\\Schemes' -Name '(Default)' -Value '.Default'",
+        # The apply empties every sound: the scheme's name alone brings none of them back (round 54). Every sound
+        # that is still empty gets its Windows default; the own ones come back through core/tweak_prior.py.
+        revert_cmd=(
+            "Set-ItemProperty -Path 'HKCU:\\AppEvents\\Schemes' -Name '(Default)' -Value '.Default';"
+            " $r = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('AppEvents\\Schemes\\Apps');"
+            " if ($r) { foreach ($a in $r.GetSubKeyNames()) { $k = $r.OpenSubKey($a);"
+            " foreach ($e in $k.GetSubKeyNames()) {"
+            " $cur = $k.OpenSubKey($e + '\\.Current', $true); $def = $k.OpenSubKey($e + '\\.Default');"
+            " if ($cur -and $def -and -not [string]$cur.GetValue('')) {"
+            " $v = $def.GetValue('', $null, 'DoNotExpandEnvironmentNames');"
+            " if ($v) { $cur.SetValue('', $v, $def.GetValueKind('')) } };"
+            " if ($cur) { $cur.Close() }; if ($def) { $def.Close() } };"
+            " $k.Close() }; $r.Close() }; exit 0"
+        ),
         risk="safe",
     ),
 
@@ -1938,10 +1960,10 @@ reg add "HKU\.DEFAULT\Control Panel\Keyboard" /v InitialKeyboardIndicators /t RE
         name="Auslagerungsdatei von Windows verwalten lassen",
         desc="Stellt die Auslagerungsdatei auf 'automatisch verwalten'. Windows passt die Größe an den "
              "Bedarf an — verhindert zu kleine (Abstürze bei RAM-Spitzen) und unnötig große Dateien. "
-             "Entspricht dem Windows-Standard.",
+             "Entspricht dem Windows-Standard. Der Revert stellt die eigene Größe von vorher wieder her.",
         category="Windows", group="Speicher & RAM",
         ps_command=r'$cs = Get-CimInstance Win32_ComputerSystem; Set-CimInstance -InputObject $cs -Property @{AutomaticManagedPagefile=$true} -ErrorAction Stop',
-        revert_cmd='',
+        revert_cmd='exit 0',             # it is Windows' default: only the own size from before (tweak_prior.ONLY_PRIOR)
         requires_reboot=True, risk="safe",
     ),
     Tweak(

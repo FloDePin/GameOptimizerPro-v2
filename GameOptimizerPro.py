@@ -330,13 +330,27 @@ class GameOptimizerApp:
 
     def _reset_gpu(self, icon=None, item=None):
         def _do():
-            self.ab.reset_to_stock(2)        # the app's slot — not the user's slot 1
+            ok, err = self.ab.reset_to_stock(2)        # the app's slot — not the user's slot 1
             # Factory power limit — not the card's maximum (on partner cards
             # the maximum is above stock, so "reset" used to RAISE the limit).
             watts = self.monitor.power_pct_to_watts(100)
             if watts > 0:
                 self.monitor.set_power_limit(watts)
+            if ok:                                     # noted like the reset on the GPU page: the next app
+                from core.nvtune_core import TuneProfile          # start must not load the old profile again
+                self.cr.save_last_applied(TuneProfile(name="__stock__").to_dict())
+            else:
+                self._tray_failed(err)
         threading.Thread(target=_do, daemon=True).start()
+
+    def _tray_failed(self, err: str):
+        """Something chosen in the tray menu did not work: Windows' notification (it was silent)."""
+        from core.i18n import tr
+        try:
+            self._tray.notify(tr(f"Afterburner hat die Werte nicht übernommen: {err}",
+                                 f"Afterburner did not take the values: {err}")[:250], "GameOptimizerPro")
+        except Exception:
+            print(f"[GameOptimizerPro] tray: {err}")
 
     def _abort_tuning_if_running(self):
         """Exiting (or restarting for a language switch) used to kill the tuner
@@ -474,9 +488,11 @@ class GameOptimizerApp:
                         # was always slot 2, and recorded as applied even when it failed.
                         sl = getattr(self, "sl", None)
                         slot = sl._startup_slot(p) if sl is not None else 2
-                        ok, _err = self.ab.write_and_apply(slot, p)
+                        ok, err = self.ab.write_and_apply(slot, p)
                         if ok:
                             self.cr.save_last_applied(p.to_dict())
+                        else:
+                            self._tray_failed(err)
                     threading.Thread(target=work, daemon=True).start()
             return _do
 
@@ -861,7 +877,7 @@ def ensure_ui_package() -> bool:
     import importlib
     import subprocess
     try:
-        r = subprocess.run([sys.executable, "-m", "pip", "install", "customtkinter>=5.2"],
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "customtkinter>=5.2,<7"],
                            capture_output=True, text=True, errors="replace", timeout=600,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError) as e:

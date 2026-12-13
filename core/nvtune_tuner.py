@@ -866,21 +866,48 @@ class AutoTuner:
         # closes it as soon as it sees the stop flag).
         self._log(CT.T("Abbruch angefordert — GPU wird auf Standard zurückgesetzt …",
                        "Abort requested — putting the GPU back to stock …"), "warning")
+        ok = self._back_to_stock()
+        self._set_state(TunerState.ABORTED)
+        self._log(self._stock_text(CT.T("Vom Nutzer abgebrochen — GPU auf Standard zurückgesetzt",
+                                        "Aborted by user — GPU back to stock"), ok), "warning")
+
+    @staticmethod
+    def _stock_text(msg: str, ok: bool) -> str:
+        """A message that says the card is at stock — told the other way round when it is not."""
+        if not ok:
+            for a, b in (("GPU auf Standard zurückgesetzt", "GPU NICHT auf Standard"), ("GPU auf Standard", "GPU NICHT auf Standard"),
+                         ("GPU back to stock", "GPU NOT at stock"), ("GPU at stock", "GPU NOT at stock")):
+                msg = msg.replace(a, b)
+        return msg
+
+    def _back_to_stock(self) -> bool:
+        """End of a run without a profile: stock values, and only then the crash flag goes. Afterburner can
+        refuse (it does not close, its file is locked): the log said "GPU back to stock" all the same and the
+        flag was gone, while the card still ran the last test step (round 54). Now the flag stays, marked:
+        the next app start, or the next profile / reset that works, puts it right."""
         with self._ab_lock:
-            self._safe_reset()
+            ok, err = self._safe_reset()
             if self.cr:
                 try:
-                    self.cr.clear_tuning_flag()
+                    if ok:
+                        self.cr.clear_tuning_flag()
+                    else:
+                        self.cr.set_reset_failed()
                 except Exception:
                     pass
-        self._set_state(TunerState.ABORTED)
-        self._log(CT.T("Vom Nutzer abgebrochen — GPU auf Standard zurückgesetzt",
-                       "Aborted by user — GPU back to stock"), "warning")
+        if not ok:
+            self._log(CT.T(f"Afterburner hat den Standard nicht übernommen ({err}) — die Grafikkarte läuft evtl. noch "
+                           f"mit den letzten Testwerten. Bitte auf der GPU-Seite „Auf Standard zurücksetzen“ klicken oder den PC "
+                           f"neu starten.",
+                           f"Afterburner did not take the stock values ({err}) — the graphics card may still run the "
+                           f"last test values. Please click 'Reset to stock' on the GPU page or restart the PC."), "error")
+        return ok
 
-    def _safe_reset(self):
-        """Stock offsets + the card's FACTORY power limit. (Caller holds
-        _ab_lock.) Used to set the MAXIMUM power limit, which on cards whose
+    def _safe_reset(self) -> tuple[bool, str]:
+        """Stock offsets + the card's FACTORY power limit -> (Afterburner took them, reason).
+        (Caller holds _ab_lock.) Used to set the MAXIMUM power limit, which on cards whose
         maximum is above stock raised the limit instead of resetting it."""
+        ok, err = False, ""
         try:
             reset = TuneProfile(
                 name="__reset__",
@@ -888,19 +915,16 @@ class AutoTuner:
                 mem_offset_mhz=0,
                 power_limit_pct=100
             )
-            self.ab.write_and_apply(self.config.ab_slot, reset, startup=self._boot())
-        except Exception:
-            pass
+            ok, err = self.ab.write_and_apply(self.config.ab_slot, reset, startup=self._boot())
+        except Exception as e:
+            err = str(e)
         try:
             watts = self.monitor.power_pct_to_watts(100)
             if watts > 0:
                 self.monitor.set_power_limit(watts)
         except Exception:
             pass
-
-    def _reset_locked(self):
-        with self._ab_lock:
-            self._safe_reset()
+        return bool(ok), str(err or "")
 
     def _apply(self, core=0, mem=0, pwr_pct=100) -> bool:
         """Apply one step. A step that could NOT be applied must never be
@@ -1086,15 +1110,11 @@ class AutoTuner:
             self._log(CT.T(f"Anwenden fehlgeschlagen — Tune abgebrochen: {e}",
                            f"Applying failed — tune stopped: {e}"), "error")
             self._set_state(TunerState.ERROR)
-            self._reset_locked()
-            if self.cr:
-                self.cr.clear_tuning_flag()
+            self._back_to_stock()
         except Exception as e:
             self._log(CT.T(f"Tuner-Fehler: {e}", f"Tuner exception: {e}"), "error")
             self._set_state(TunerState.ERROR)
-            self._reset_locked()
-            if self.cr:
-                self.cr.clear_tuning_flag()
+            self._back_to_stock()
         finally:
             live_done.set()
             keep_awake(False)
@@ -1359,8 +1379,7 @@ class AutoTuner:
             self._set_state(TunerState.ERROR)
             self._progress(0, T(f"Abgebrochen: keine GPU-Last (Ø {base.avg_gpu_usage:.0f} %)",
                                 f"Stopped: no GPU load ({base.avg_gpu_usage:.0f} % on average)"))
-            self._reset_locked()
-            if self.cr: self.cr.clear_tuning_flag()
+            self._back_to_stock()
             return
 
         # "Standard-Messung OK" / "Baseline OK" and "volt=…mV": read by the tune history
@@ -1877,20 +1896,18 @@ class AutoTuner:
                                 f"Mem+{best_mem_offset}MHz | Score {score}/100")
         else:
             # Never save something that did not pass: back to stock, say so.
-            self._log(T(
+            at_stock = self._back_to_stock()
+            self._log(self._stock_text(T(
                 f"Endtest nicht bestanden ({self._fail_reason(final)}), auch nach "
                 f"{len(retries_used)} Rücknahme(n) — KEIN Profil gespeichert, GPU auf "
-                f"Standard zurückgesetzt. Temperaturen/Kühlung prüfen oder mit kleinerem "
+                f"Standard. Temperaturen/Kühlung prüfen oder mit kleinerem "
                 f"'Takt-Plus max.' bzw. ohne Speicher-Offset erneut tunen.",
                 f"Final test failed ({self._fail_reason(final)}), also after "
                 f"{len(retries_used)} step(s) back — NO profile saved, GPU back to stock. "
                 f"Check temperatures / cooling or tune again with a smaller 'max clock gain' "
-                f"or without a memory offset."), "error")
-            self._reset_locked()
-            if self.cr:
-                self.cr.clear_tuning_flag()
-            self._progress(100, T("✗ Endtest nicht bestanden — kein Profil gespeichert, GPU auf Standard",
-                                  "✗ Final test failed — no profile saved, GPU at stock"))
+                f"or without a memory offset."), at_stock), "error")
+            self._progress(100, self._stock_text(T("✗ Endtest nicht bestanden — kein Profil gespeichert, GPU auf Standard",
+                                                   "✗ Final test failed — no profile saved, GPU at stock"), at_stock))
             self._set_state(TunerState.ERROR)
             return
 
@@ -2862,11 +2879,9 @@ class AutoTuner:
 
     def _curve_fail(self, msg: str):
         """End a run without a profile (Rundum, or a memory stage where even +0
-        fails): log, back to stock, error state."""
+        fails): back to stock, log, error state."""
+        msg = self._stock_text(msg, self._back_to_stock())
         self._log(msg, "error")
-        self._reset_locked()
-        if self.cr:
-            self.cr.clear_tuning_flag()
         self._progress(100, "✗ " + msg.split(" — ")[0])
         self._set_state(TunerState.ERROR)
 

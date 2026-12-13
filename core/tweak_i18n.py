@@ -40,7 +40,7 @@ TWEAK_DESC_EN: dict[str, str] = {
         "the former system-wide behaviour. Honest note: it sets no resolution itself — games and tools "
         "request it when they start. Takes effect after a restart.",
     "disable_prefetch":
-        "Disables SysMain. Useful on SSDs, not recommended on HDDs.",
+        "Switches off the SysMain (Superfetch) service and prefetching: Windows no longer loads often used programs ahead of time. Honestly: there is no proven gain in games; programs can start more slowly afterwards, and without SysMain there is no memory compression. Useful when SysMain visibly keeps the drive or the CPU busy — not recommended on HDDs.",
     "visual_effects_perf":
         "Turns off the Windows animations — minimize/maximize, menus, tooltips, lists, controls, taskbar — at "
         "once, without signing out. Deliberately kept ON: smooth screen fonts, window contents while dragging, "
@@ -127,9 +127,9 @@ TWEAK_DESC_EN: dict[str, str] = {
     "w11_disable_snap_suggest":
         "Disables the automatic snap layout popup when hovering the maximise button.",
     "power_balanced":
-        "Sets the power plan to Balanced (Windows default). Alternative to High Performance and Ultimate Performance — only one plan can be active. AMD's requirement for Ryzen with two chiplets (7900X3D, 7950X3D, 9900X, 9950X and their X3D versions) — core parking doesn't work otherwise.",
+        "Sets the power plan to Balanced (Windows default). Alternative to High Performance and Ultimate Performance — only one plan can be active. AMD's requirement for Ryzen with two chiplets (7900X3D, 7950X3D, 9900X, 9950X and their X3D versions) — core parking doesn't work otherwise. Revert puts back the plan from before.",
     "power_high":
-        "Enables High Performance. A good balance between performance and power draw; on mains power the screen never turns off and the PC never goes to sleep. (Alternative to Ultimate Performance and Balanced — only one plan can be active.)",
+        "Enables High Performance. A good balance between performance and power draw; on mains power the screen never turns off and the PC never goes to sleep. (Alternative to Ultimate Performance and Balanced — only one plan can be active.) Revert puts back the plan from before.",
     "disable_usb_suspend":
         "Prevents USB devices (mouse, headset) from entering power saving mode — in every power plan, on mains power. No more sudden disconnects. Revert puts back each plan's value from before.",
     "disable_audio_enhancements":
@@ -137,7 +137,7 @@ TWEAK_DESC_EN: dict[str, str] = {
     "disable_audio_exclusive_lock":
         "Prevents games from locking the audio device exclusively and muting Discord/Spotify.",
     "disable_sound_scheme":
-        "Turns off all Windows system sounds (startup, error, notifications). Prevents audio interruptions while gaming.",
+        "Turns off all Windows system sounds (startup, error, notifications). Prevents audio interruptions while gaming. Revert puts back the sounds from before (or Windows' default sounds when they were not noted).",
     "disable_nahimic":
         "Disables Nahimic audio (preinstalled on MSI boards and gaming laptops). Causes CPU spikes and audio artefacts. Safe if unused.",
     "disable_audio_ducking":
@@ -207,7 +207,7 @@ TWEAK_DESC_EN: dict[str, str] = {
     'disable_reserved_storage':
         'Frees the storage Windows reserves for updates (typically ~7 GB). Windows then manages update space dynamically. Only works while no update is pending.',
     'pagefile_system_managed':
-        "Sets the pagefile to 'system managed'. Windows sizes it to demand — prevents too-small (crashes on RAM spikes) and needlessly large files. This is the Windows default.",
+        "Sets the pagefile to 'system managed'. Windows sizes it to demand — prevents too-small (crashes on RAM spikes) and needlessly large files. This is the Windows default. Revert puts back your own size from before.",
     'clear_pagefile_shutdown':
         'Overwrites the pagefile at every shutdown so no memory remnants stay on disk (privacy). Makes shutdown slower — noticeably with a large pagefile.',
     'disable_memory_compression':

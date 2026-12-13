@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable, Optional
 from core import tweak_prior
+from core.i18n import tr as _tr
 from core.tweaks import Tweak, get_by_id
 
 
@@ -50,6 +51,7 @@ class TweakRunner:
         self._state_file = self._log_dir / "applied_tweaks.json"
         self._lock = threading.RLock()
         self.last_superseded: list[str] = []
+        self.last_note = ""                  # what the last successful revert has to add ("" = nothing)
         self._removed: set = set()           # dropped this session (a late merge must not bring them back)
         self._state_ok = True
         self._applied: dict[str, str] = self._load_state()
@@ -72,12 +74,16 @@ class TweakRunner:
             data = {}
         return data if isinstance(data, dict) else {}
 
-    def _drop(self, tweak_id: str) -> bool:
-        """No longer applied by this app (under the lock)."""
+    def _drop(self, tweak_id: str, shelve: bool = False) -> bool:
+        """No longer applied by this app (under the lock). shelve: it was not reverted, its values may
+        still be there — what was before them stays noted for the next apply."""
         self._removed.add(tweak_id)
         if self._applied.pop(tweak_id, None) is None:
             return False
-        self._prior.forget(tweak_id)
+        if shelve and get_by_id(tweak_id):
+            self._prior.shelve(tweak_id)
+        else:
+            self._prior.forget(tweak_id)
         return True
 
     def _normalize(self) -> list[str]:
@@ -115,7 +121,7 @@ class TweakRunner:
         re-apply failed) — under the lock: the drift re-apply runs in a worker thread
         while the window can apply / revert at the same time."""
         with self._lock:
-            gone = [tid for tid in tweak_ids if self._drop(tid)]
+            gone = [tid for tid in tweak_ids if self._drop(tid, shelve=True)]
             if gone:
                 self._save_state()
         return gone
@@ -170,21 +176,24 @@ class TweakRunner:
     ) -> tuple[bool, str]:
         """Apply a tweak. Returns (success, output)."""
         cmd = tweak.ps_command.strip()
-        # applied again (after a drift): what was there before the first time still counts
-        before = None if tweak.id in self._applied else tweak_prior.capture(tweak)
+        again = tweak.id in self._applied    # after a drift: what was there before the first time still counts
+        before = self._prior.originals(tweak.id, tweak_prior.capture(tweak))
         ok, out = self._run_ps(cmd, getattr(tweak, "timeout_s", 60))
         self.logger.info(f"APPLY {tweak.id}: {'OK' if ok else 'FAIL'} | {out[:200]}")
         self.last_superseded = []
-        if ok:
-            if before:
-                self._prior.remember(tweak, before)
+        if not ok:
+            # timed out or stopped half-way: what it had changed by then is not what the user had —
+            # a second, successful apply noted exactly that as "before" (round 54)
+            self._prior.failed(tweak.id, before)
+        else:
             from core.tweaks import alternatives_of
             with self._lock:
-                self._removed.discard(tweak.id)
-                self._applied[tweak.id] = datetime.now().isoformat()
                 # an either-or alternative is replaced by this one (e.g. DNS)
                 self.last_superseded = [t for t in alternatives_of(tweak.id)
                                         if t in self._applied]
+                self._prior.remember(tweak, before, keep=again, replaced=self.last_superseded)
+                self._removed.discard(tweak.id)
+                self._applied[tweak.id] = datetime.now().isoformat()
                 for t in self.last_superseded:
                     self._drop(t)
                 self._save_state()
@@ -199,7 +208,9 @@ class TweakRunner:
         tweak: Tweak,
         on_result: Optional[Callable[[str, bool, str], None]] = None
     ) -> tuple[bool, str]:
-        """Revert a tweak if revert_cmd is defined."""
+        """Revert a tweak if revert_cmd is defined. Not OK when a value from before could not be put back:
+        the tweak stays in the list and the value stays noted, so the revert can be repeated."""
+        self.last_note = ""
         if not tweak.revert_cmd:
             msg = f"No revert command for '{tweak.name}'"
             if on_result: on_result(tweak.id, False, msg)
@@ -208,8 +219,18 @@ class TweakRunner:
         self.logger.info(f"REVERT {tweak.id}: {'OK' if ok else 'FAIL'} | {out[:200]}")
         if ok:
             # the script wrote Windows' defaults: put back what was there before the tweak
-            for msg in self._prior.restore(tweak.id):
+            if tweak.id in tweak_prior.ONLY_PRIOR and not self._prior.noted(tweak.id):
+                self.last_note = _tr("kein früherer Wert notiert — bleibt beim Windows-Standard",
+                                     "no earlier value noted — stays at Windows' default")
+            failed = self._prior.restore(tweak.id)
+            for msg in failed:
                 self.logger.warning(f"REVERT {tweak.id}: not put back — {msg}")
+            if failed:
+                ok = False
+                out = _tr("Windows' Standard ist gesetzt, aber der Wert von vorher ließ sich nicht zurückschreiben "
+                          "(bleibt notiert, bitte erneut zurücksetzen): ",
+                          "Windows' default is set, but the value from before could not be written back "
+                          "(still noted, please revert again): ") + failed[0] + (f" (+{len(failed) - 1})" if failed[1:] else "")
         if ok and (tweak.id in self._applied or not self._state_ok):
             with self._lock:
                 self._drop(tweak.id)

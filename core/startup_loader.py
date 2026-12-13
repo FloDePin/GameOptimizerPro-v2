@@ -6,7 +6,7 @@ GameOptimizerPro Startup Loader
 """
 
 import logging
-import os, subprocess
+import os, re, subprocess
 try:
     import winreg
 except ImportError:
@@ -45,6 +45,7 @@ class StartupLoader:
 
         # Crash detected — load last stable profile
         last_stable = self.cr.load_last_stable()
+        no_crash = self.cr.reset_failed()         # the tune ended, only the way back to stock did not work
         self.cr.clear_tuning_flag()
 
         loaded = False
@@ -55,8 +56,22 @@ class StartupLoader:
                 p.name = "__crash_recovery__"
                 loaded = bool(self.ab.write_and_apply(2, p)[0])
             except Exception: pass
+        stock = False
+        if no_crash and not loaded and self.ab.available:
+            try:
+                stock = bool(self.ab.reset_to_stock(2)[0])
+            except Exception: pass
 
-        if on_crash_detected:
+        if on_crash_detected and no_crash:
+            done = (_tr("Jetzt ist das letzte stabile Profil geladen.", "The last stable profile is loaded now.") if loaded else
+                    _tr("Jetzt läuft sie mit Standardwerten.", "It runs at stock now.") if stock else
+                    _tr("Auch jetzt hat Afterburner nichts übernommen — bitte Afterburner öffnen und dort auf Standard "
+                        "zurücksetzen.", "Afterburner took nothing this time either — please open Afterburner and reset "
+                        "it to stock there."))
+            on_crash_detected(_tr(
+                f"Nach dem letzten Tuning ließ sich die Grafikkarte nicht auf Standard zurücksetzen.\n\n{done}",
+                f"After the last tuning run the graphics card could not be put back to stock.\n\n{done}"))
+        elif on_crash_detected:
             if crashed_profile:
                 name = crashed_profile.get("name", "?")
                 core = crashed_profile.get("core_offset_mhz", 0)
@@ -154,12 +169,14 @@ class StartupLoader:
         return gui_python()
 
     @staticmethod
-    def harden_task(task_name: str = TASK_NAME) -> bool:
+    def harden_task(task_name: str = TASK_NAME, exe: str = "", script: str = "") -> bool:
         """Fix the Task Scheduler defaults that `schtasks /Create` gives every task
         (verified on a throwaway task): ExecutionTimeLimit=PT72H would make
         Windows KILL the tray app after 3 days of uptime, and
         DisallowStartIfOnBatteries / StopIfGoingOnBatteries = True would keep it
         from starting on a laptop on battery and kill it on unplugging.
+        exe + script: the task starts these from now on (everything else of the task stays; the
+        paths go through the environment, so no character in them can end the PowerShell text).
         Idempotent; returns True if the settings were applied."""
         ps = (
             f"$t = Get-ScheduledTask -TaskName '{task_name}' -EA Stop; "
@@ -167,6 +184,8 @@ class StartupLoader:
             "$s.ExecutionTimeLimit = 'PT0S'; "            # PT0S = no time limit
             "$s.DisallowStartIfOnBatteries = $false; "
             "$s.StopIfGoingOnBatteries = $false; "
+            "if ($env:GOP_TASK_EXE) { $a = @($t.Actions)[0]; $a.Execute = $env:GOP_TASK_EXE; "
+            "$a.Arguments = '\"' + $env:GOP_TASK_SCRIPT + '\"' }; "
             "Set-ScheduledTask -InputObject $t | Out-Null; 'OK'"
         )
         try:
@@ -174,22 +193,50 @@ class StartupLoader:
                 ["powershell.exe", "-NoProfile", "-NonInteractive",
                  "-ExecutionPolicy", "Bypass", "-Command", ps],
                 capture_output=True, text=True, encoding="utf-8", errors="replace",
-                timeout=30, creationflags=_nw_flags())
+                timeout=30, creationflags=_nw_flags(),
+                env=dict(os.environ, GOP_TASK_EXE=exe, GOP_TASK_SCRIPT=script) if exe and script else None)
             return r.returncode == 0 and "OK" in (r.stdout or "")
         except Exception:
             return False
 
     def repair_autostart_task(self) -> bool:
-        """If the autostart task exists (created by an older version with the
-        bad defaults), harden it. Call from a background thread."""
+        """If the autostart task exists: fix its settings (older versions), and its paths when they no
+        longer fit — after a change of the Python version or a moved app folder the task started nothing
+        any more while the settings page said "on" (round 54). Call from a background thread."""
         try:
-            r = subprocess.run(["schtasks", "/Query", "/TN", TASK_NAME],
-                               capture_output=True, text=True, creationflags=_nw_flags(), timeout=30)
+            r = subprocess.run(["schtasks", "/Query", "/TN", TASK_NAME, "/XML"],
+                               capture_output=True, creationflags=_nw_flags(), timeout=30)
             if r.returncode != 0:
                 return False
         except Exception:
             return False
-        return self.harden_task()
+        new = self._task_paths(r.stdout or b"")
+        if not new:
+            return self.harden_task()
+        ok = self.harden_task(exe=new[0], script=new[1])
+        logging.getLogger("gop.startup").info("Autostart: task now starts %s (%s)", new[0], "OK" if ok else "FAIL")
+        return ok
+
+    def _task_paths(self, xml) -> Optional[tuple[str, str]]:
+        """(exe, script) the autostart task should start instead, None = it is fine as it is. Another app
+        folder that still exists is left alone: the user may have two copies, and starting one once
+        must not take the autostart from the other."""
+        from html import unescape
+        if isinstance(xml, bytes):               # schtasks writes UTF-16 into a file, the console's code page here
+            xml = xml.decode("utf-16" if xml[:2] in (b"\xff\xfe", b"\xfe\xff") else "oem" if os.name == "nt" else "utf-8",
+                             errors="replace")
+        cmd = re.search(r"<Command>(.*?)</Command>", xml, re.S)
+        args = re.search(r"<Arguments>(.*?)</Arguments>", xml, re.S)
+        if not cmd or not args:
+            return None                          # not the task this app makes: hands off
+        old_exe, old_script = (unescape(m.group(1)).strip().strip('"') for m in (cmd, args))
+        exe, script = self._gui_python(), str(Path(__file__).resolve().parent.parent / "GameOptimizerPro.py")
+
+        def same(a, b):
+            return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+        if same(old_script, script):
+            return None if same(old_exe, exe) else (exe, script)
+        return None if os.path.exists(old_script) and os.path.exists(old_exe) else (exe, script)
 
     def set_autostart(self, enabled: bool) -> bool:
         exe    = self._gui_python()

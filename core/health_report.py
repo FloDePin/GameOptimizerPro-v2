@@ -53,6 +53,10 @@ $d.disk       = Q @{LogName='System'; ProviderName='disk'; Id=7,11,51; StartTime
 $d.appcrash   = Q @{LogName='Application'; Id=1000; StartTime=$since}
 $dg=Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -EA SilentlyContinue
 $d.hvci       = @{ known=[bool]$dg; running=[bool]($dg -and (@($dg.SecurityServicesRunning) -contains 2)) }
+$sb=Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State' -EA SilentlyContinue
+$sv=Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\Servicing' -EA SilentlyContinue
+$d.boot       = @{ secure=$(if($null -eq $sb.UEFISecureBootEnabled){-1}else{[int]$sb.UEFISecureBootEnabled})
+  certs=[string]$sv.UEFICA2023Status; error=[string]$sv.UEFICA2023Error }
 $gb=Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -EA SilentlyContinue
 $d.ccd        = @{ cpu=[string](Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -EA SilentlyContinue).ProcessorNameString
   plan=[regex]::Match((powercfg /getactivescheme 2>$null | Out-String),'[a-f0-9]{8}-[a-f0-9-]{27}').Value
@@ -138,6 +142,64 @@ def _hvci_line(data) -> Optional[StatusLine]:
         "sie, muss sie an sein.",
         "Since October 2026 (KB5127936) Windows updates switch it on step by step on supported PCs — except where it "
         "was switched off before. This report shows it then. If an anti-cheat system requires it, it has to be on."))
+
+
+def tpm_version() -> Optional[str]:
+    """"2.0", "1.2", "" = Windows sees no TPM, None = not known. Tbsi_GetDeviceInfo (documented) needs no
+    admin rights, unlike Win32_Tpm."""
+    import ctypes
+
+    class Info(ctypes.Structure):
+        _fields_ = [(n, ctypes.c_uint32) for n in ("struct_version", "tpm_version", "interface", "revision")]
+    info = Info()
+    try:
+        rc = ctypes.WinDLL("tbs.dll").Tbsi_GetDeviceInfo(ctypes.sizeof(info), ctypes.byref(info)) & 0xFFFFFFFF
+    except (AttributeError, OSError):
+        return None
+    if rc == 0x8028400F:                              # TBS_E_TPM_NOT_FOUND
+        return ""
+    return {1: "1.2", 2: "2.0"}.get(info.tpm_version) if rc == 0 else None
+
+
+def _boot_lines(data, tpm) -> list:
+    """Secure Boot + TPM 2.0 (anti-cheat systems ask for both) and the Secure Boot certificates of 2023:
+    the ones from 2011 ran out in 2026, Windows Update brings the new ones (UEFICA2023Status, documented).
+    Shown only — nothing here is changed by the app."""
+    b = (data or {}).get("boot") or {}
+    out = []
+    if b.get("secure") in (0, 1) and tpm is not None:
+        on, good = b["secure"] == 1, tpm == "2.0"
+        value = (_tr("an", "on") if on else _tr("aus", "off")) + " · " + (f"TPM {tpm}" if tpm else _tr("kein TPM", "no TPM"))
+        out.append(StatusLine("secureboot", "Secure Boot · TPM", value, OK if on and good else WARN, _tr(
+            "Beides an lassen: Viele Anti-Cheat-Systeme starten ohne Secure Boot und TPM 2.0 nicht. Einzelne verlangen "
+            "zusätzlich die Speicherintegrität oder IOMMU (AMD) bzw. VT-d (Intel) im BIOS." if on and good else
+            "Viele Anti-Cheat-Systeme starten ohne Secure Boot und TPM 2.0 nicht. Beides wird im BIOS eingeschaltet "
+            "(TPM heißt dort fTPM bei AMD, PTT bei Intel) — der BIOS-Guide zeigt, wo Secure Boot steht.",
+            "Leave both on: many anti-cheat systems don't start without Secure Boot and TPM 2.0. Some also ask for "
+            "memory integrity, or for IOMMU (AMD) / VT-d (Intel) in the BIOS." if on and good else
+            "Many anti-cheat systems don't start without Secure Boot and TPM 2.0. Both are switched on in the BIOS "
+            "(the TPM is called fTPM on AMD, PTT on Intel) — the BIOS guide shows where Secure Boot is.")))
+    state = str(b.get("certs") or "").lower()
+    if b.get("secure") == 1 and state in ("notstarted", "inprogress", "updated"):
+        label = _tr("Secure-Boot-Zertifikate von 2023", "Secure Boot certificates of 2023")
+        bad = str(b.get("error") or "0") != "0"
+        if state == "updated":
+            out.append(StatusLine("sbcerts", label, _tr("aktuell", "up to date"), OK, _tr(
+                "Die neuen Zertifikate sind im BIOS und Windows startet damit. Nichts zu tun.",
+                "The new certificates are in the BIOS and Windows starts with them. Nothing to do.")))
+        else:
+            out.append(StatusLine("sbcerts", label, _tr("Fehler", "error") if bad else
+                                  _tr("wird eingespielt", "being installed") if state == "inprogress" else
+                                  _tr("noch nicht eingespielt", "not installed yet"), WARN if bad else OK, _tr(
+                "Die alten Zertifikate sind 2026 abgelaufen. Der PC startet weiter normal, bekommt aber ohne die neuen "
+                "keinen neuen Schutz für den Startvorgang. Windows Update spielt sie ein" +
+                (" — hier meldet es einen Fehler, meist hilft ein BIOS-Update des Mainboard-Herstellers." if bad else
+                 ", das kann ein paar Neustarts dauern.") + " Secure Boot dafür nicht ausschalten.",
+                "The old certificates ran out in 2026. The PC keeps starting normally, but without the new ones it gets "
+                "no new protection for the start of Windows. Windows Update installs them" +
+                (" — here it reports an error, usually a BIOS update from the board's maker helps." if bad else
+                 ", which can take a few restarts.") + " Don't switch Secure Boot off for it.")))
+    return out
 
 
 BALANCED_PLAN = "381b4222-f694-41f0-9685-ff5bb260df2e"
@@ -294,7 +356,8 @@ def generate() -> HealthReport:
             _tr("Häufige App-Abstürze — meist unkritisch, aber auffällig.", "Frequent app crashes — usually harmless, but notable.")),
     ]
     rep.items = items
-    rep.status = [s for s in (_parking_line(data), _hvci_line(data), _bitlocker_line(data)) if s]
+    rep.status = [s for s in (_parking_line(data), *_boot_lines(data, tpm_version()), _hvci_line(data),
+                              _bitlocker_line(data)) if s]
 
     crit = sum(1 for i in items if i.severity == CRITICAL)
     warn = sum(1 for i in items if i.severity == WARN)

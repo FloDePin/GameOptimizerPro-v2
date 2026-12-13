@@ -227,9 +227,15 @@ def save(path: str, cpu: int = CPU_HIGH, io_high: bool = True, fso_off: bool = F
                         winreg.SetValueEx(st, "Prev" + name, 0, winreg.REG_DWORD, int(v))
                 if perf is not None:
                     perf.Close()
+            old_path = _get(st, "Path")
+            moved = bool(old_path) and os.path.normcase(str(old_path)) != os.path.normcase(path)
+            if moved:                         # the old path gets its own state back
+                _drop_fso(str(old_path), bool(_get(st, "FsoHad")))
+            if store_new or moved:
+                # the flag belongs to the path: what the user had set for THIS one (it was noted only once,
+                # for the first path — after a move their own flag was removed or ours stayed, round 54)
                 winreg.SetValueEx(st, "FsoHad", 0, winreg.REG_DWORD,
                                   int(FSO_FLAG in _layer_tokens(path)))
-            old_path = _get(st, "Path")
             winreg.SetValueEx(st, "Path", 0, winreg.REG_SZ, path)
             winreg.SetValueEx(st, "Cpu", 0, winreg.REG_DWORD, int(cpu))
             winreg.SetValueEx(st, "Io", 0, winreg.REG_DWORD, int(bool(io_high)))
@@ -247,9 +253,6 @@ def save(path: str, cpu: int = CPU_HIGH, io_high: bool = True, fso_off: bool = F
             else:
                 _delete_value(perf, "IoPriority")
 
-        # fullscreen flag: a changed path moves it (the old path gets its own state back)
-        if old_path and os.path.normcase(str(old_path)) != os.path.normcase(path):
-            _drop_fso(str(old_path), fso_had)
         toks = _layer_tokens(path)
         if fso_off and FSO_FLAG not in toks:
             _set_layer_tokens(path, toks + [FSO_FLAG])

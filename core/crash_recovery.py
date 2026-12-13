@@ -28,6 +28,19 @@ class CrashRecovery:
         safe_json.write(self._crash_flag, {"ts": datetime.now().isoformat(), "profile": profile_data},
                         indent=None, backup=False)
 
+    def set_reset_failed(self):
+        """The run is over, but Afterburner did not take the stock values: the flag stays, marked — no
+        crash, yet the card may still run the last test step (nvtune_tuner._back_to_stock)."""
+        from core import safe_json
+        safe_json.write(self._crash_flag, {"ts": datetime.now().isoformat(), "profile": self.crashed_last_run() or {},
+                                           "reset_failed": True}, indent=None, backup=False)
+
+    def reset_failed(self) -> bool:
+        try:
+            return bool(json.loads(self._crash_flag.read_text(encoding="utf-8")).get("reset_failed"))
+        except Exception:
+            return False
+
     def clear_tuning_flag(self):
         """Call after successful step or on clean exit."""
         for wait in (0.0, 0.1, 0.3):             # a virus scanner lets go within moments
@@ -70,6 +83,8 @@ class CrashRecovery:
         """Track the most recently applied profile (for startup loader)."""
         from core import safe_json
         safe_json.write(self._last_applied, profile_dict)
+        if self.reset_failed():              # Afterburner takes values again: nothing left to put right
+            self.clear_tuning_flag()
 
     def rename_last_applied(self, old: str, new: str) -> bool:
         """A profile was renamed: the last-applied record follows. Its time stays

@@ -4,7 +4,7 @@ All notable changes to GameOptimizerPro, newest first. The round-by-round logs a
 
 ---
 
-## [2.1] — 2026-10-19, updated 2026-12-10
+## [2.1] — 2026-10-19, updated 2026-12-13
 
 Everything since 2.0 in one release. The in-app updater still counts internal builds; releases are
 named by version only.
@@ -26,11 +26,16 @@ named by version only.
   adapter tweaks, an interrupt view, the BIOS guide for 16 platforms.
 - **App** — new interface with a sidebar, English throughout (German included), no console window,
   updates from GitHub, tray, stress tests (FurMark 1/2, 3DMark, hardness test).
-- 2270 checks in 56 suites, all green.
+- 2338 checks in 57 suites, all green.
 
 <details>
-<summary><b>Updates since the release</b> — 2026-10-22 to 2026-12-10, newest first, one point each</summary>
+<summary><b>Updates since the release</b> — 2026-10-22 to 2026-12-13, newest first, one point each</summary>
 
+- **Update 2026-12-13** — every way back checked: a tweak that failed half-way, a value that could not be written
+  back, the Windows sounds, a service that hangs while stopping and a game that moved to another folder no longer
+  lose what was there before; power plans, the pagefile and per-device values can be reverted to your own ones; the
+  tuner says so when Afterburner refuses the stock values; the autostart follows a new Python version; the health
+  report shows Secure Boot, TPM and the 2023 certificates.
 - **Update 2026-12-10** — Python 3.14: without Python, the first start now offers 3.14 (python.org builds no
   Windows installers for 3.12 and 3.13 any more — they only get security fixes as source code); the CI and every
   check run on 3.14. An installed 3.11 to 3.13 keeps working.

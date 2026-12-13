@@ -37,8 +37,7 @@ sys.path.insert(0, str(ROOT))
 APP = sorted([*ROOT.glob("core/*.py"), *ROOT.glob("ui/*.py"), ROOT / "GameOptimizerPro.py", ROOT / "_stress_worker.py"])
 TOOLS = sorted(ROOT.glob("tools/*.py"))
 NO_REVERT = {"remove_xbox", "remove_onedrive", "remove_bloatware", "remove_m365_copilot_devhome", "clear_shader_cache",
-             "flush_dns", "run_disk_cleanup", "power_balanced", "power_high", "power_cpu_max_100",
-             "pagefile_system_managed", "enable_ssd_trim"}
+             "flush_dns", "run_disk_cleanup", "power_cpu_max_100", "enable_ssd_trim"}
 # registry paths a tweak only reads, or that the backup covers per device (registry_backup._device_keys)
 NOT_WRITTEN = (r"hklm\system\currentcontrolset\enum", r"hklm\software\microsoft\windows nt\currentversion",
                r"hkcu\software\microsoft\windows\currentversion\explorer\user shell folders",
@@ -213,7 +212,7 @@ def check_tweaks():
     names("SLOW_CHECKS", SLOW_CHECKS)
     names("SCORE_EXCLUDE", OS.SCORE_EXCLUDE | OS.DRIFT_EXCLUDE)
     names("tweak_fit", {*TF.POWER_PLANS, *TF.NEEDS_GAME_BAR})
-    names("tweak_prior", PR.EXTRA)
+    names("tweak_prior", {*PR.EXTRA, *PR.ONLY_PRIOR})
     names("WIN11_ONLY / PRO_ONLY", T.WIN11_ONLY | T.PRO_ONLY)
     names("EXCLUSIVE_GROUPS", [i for g in T.EXCLUSIVE_GROUPS for i in g])
     names("TWEAK_DESC_EN", TI.TWEAK_DESC_EN)

@@ -1480,7 +1480,8 @@ class OptimizerTab(Page):
 
     def _revert_one(self, t) -> bool:
         ok, out = self.runner.revert(t)
-        self.log.append(f"  ↩ {tweak_name(t, current_lang())}: {'OK' if ok else out[:80]}",
+        note = self.runner.last_note
+        self.log.append(f"  ↩ {tweak_name(t, current_lang())}: {('OK' + (f' — {note}' if note else '')) if ok else out[:300]}",
                         "success" if ok else "error")
         return ok
 

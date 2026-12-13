@@ -326,6 +326,13 @@ def disable(names) -> dict[str, tuple[bool, str]]:
         res = {n: (False, str(e)) for n in names}
     res = {n: (ok, _tr("läuft noch bis zum Neustart", "running until the next restart") if note == "reboot" else note)
            for n, (ok, note) in res.items()}
+    # A service that hangs while stopping runs into the time limit — with its start type already changed.
+    # What Windows has now decides, not the missing answer: the original start type was thrown away
+    # here and "enable" fell back to Windows' default (round 54).
+    for n in names:
+        if not res[n][0] and (_read_start(n) or (0, False))[0] == 4:
+            res[n] = (True, _tr("deaktiviert, läuft evtl. noch bis zum Neustart",
+                                "disabled, may be running until the next restart"))
     failed = [n for n in fresh if not res[n][0]]
     if failed:                            # nichts geändert -> nichts zu merken
         for n in failed:
