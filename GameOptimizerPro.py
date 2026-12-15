@@ -270,8 +270,9 @@ class GameOptimizerApp:
         )
         self.runner  = TweakRunner(log_dir=logs_dir)
         # GPU watchdog: own stress sessions are recorded (only by the app, never by tests)
-        from core import gpu_watchdog
+        from core import gpu_watchdog, nv_driver
         gpu_watchdog.SESSIONS_FILE = Path(logs_dir) / "gpu_sessions.json"
+        nv_driver.STATE = Path(logs_dir) / "nvidia_before.json"       # what the NVIDIA check changed
         self._logs_dir = logs_dir
         self.sl      = StartupLoader(logs_dir, self.ab, self.pm, self.cr)
 

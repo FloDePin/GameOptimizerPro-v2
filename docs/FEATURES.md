@@ -70,6 +70,7 @@ Everything the app does, in detail. Results quoted from live runs are from one t
 - **CPU / RAM / Disk usage** tiles alongside the GPU stats (via psutil)
 - **Optimization Score** — the share of *safe*, applicable tweaks that the verifier finds really active right now (moderate/advanced tweaks don't count, so the score never pushes you towards risky ones)
 - **Monitor advisor** — warns when a display runs below the highest refresh rate its driver offers at the current resolution (e.g. 50 Hz instead of 60 Hz, 60 instead of 144/165 Hz)
+- **NVIDIA driver line** — says at a glance whether G-Sync, V-Sync and the frame rate limit in the driver fit the main monitor; *Details* opens the NVIDIA check. Only with an NVIDIA driver, read-only
 - **Network Latency Test** — one-click ping to your gateway + Cloudflare (1.1.1.1) & Google (8.8.8.8) with average/min/max latency, jitter and packet loss
 
 ### 🧹 System Cleaner & Safety
@@ -122,6 +123,7 @@ Everything the app does, in detail. Results quoted from live runs are from one t
 - **Health Report** — read-only summary of what Windows already recorded in the last 30 days: WHEA hardware errors, bluescreens, unexpected shutdowns, GPU driver timeouts (TDR), disk errors, app crashes — with severity and last occurrence; plus whether Secure Boot, TPM 2.0 and the Secure Boot certificates of 2023 are there (anti-cheat systems ask for the first two), whether memory integrity and BitLocker are on (BitLocker on: save the recovery key before BIOS changes) and, on Ryzen CPUs with two chiplets, what AMD's core parking still needs
 - **Remnant Scan** — read-only detection of leftovers from *other* tweak tools (WinRing0 / inpout drivers, ISLC, TimerResolution autostarts, third-party power plans, Razer Cortex). Reports only — removes nothing
 - **Interrupts** — per PCI device: MSI or the old line interrupt (read from what Windows really allocated, not just the registry flag), number of messages, interrupt priority and core assignment, shared line interrupts — with a note where it matters (a GPU without MSI points to the MSI tweak; a driver that turns MSI off on purpose is left alone). Read-only
+- **NVIDIA check** — compares G-Sync, V-Sync and the frame rate limit in the driver with the main monitor's refresh rate. With G-Sync, V-Sync belongs on "on" in the driver and the limit at least 3 FPS below the refresh rate (measured by Blur Busters, *G-SYNC 101*); above it a game leaves G-Sync's range and tears or waits. *Set to fit* writes exactly what it lists (plus low latency mode) through **NVAPI**, NVIDIA's public interface — the same values as in the NVIDIA app —, reads them back and takes everything back if one didn't arrive; *Put back* restores the values from before, except one you changed since. A lower limit of your own stays, monitors without G-Sync get no advice, and no FPS gain is promised. Also shown: maximum power set globally (costs power on the desktop) and the programs whose own profile differs
 
 ### 📊 Profile Compare
 - Compare up to **4 saved GPU profiles side-by-side** by what they do **against stock in the same benchmark**: a **stock column** as point 0, performance (points vs stock) and efficiency (points per watt vs stock) with ▲ / ▼ / ≈ (within the ±0.7 % run-to-run noise), the FurMark points themselves, power draw, memory and mode; ★ marks the best of the chosen profiles, and the **best all-rounder** is the one that loses no performance against stock and is the most frugal of those (a plain sum would crown a deep, clearly slower undervolt); *better in both* names a profile that beats another one in performance and efficiency at once, and the stability row says whether a profile passed the **hardness test** (profiles from before it existed say so); **full load vs stock** — every tune ends with the compute load at the power limit (like 3DMark and heavy games; FurMark 2 at 1080p stays below it), with the profile and at stock; and the results of the 3DMark comparison
@@ -213,6 +215,7 @@ GameOptimizerPro/
 │   ├── app_removal.py        ← Store apps: rating, protected apps, removal (all users + provisioned)
 │   ├── winget_installer.py   ← Program list + silent installs through winget
 │   ├── interrupts.py         ← Interrupt view: MSI / line per PCI device (read-only)
+│   ├── nv_driver.py          ← NVIDIA check: G-Sync / V-Sync / frame rate limit through NVAPI (ctypes), with a way back
 │   ├── game_profiles.py      ← Game profiles: CPU / disk priority per .exe, fullscreen flag
 │   ├── remnant_detector.py   ← leftover tweak-tool detection
 │   ├── crash_recovery.py     ← TDR detection, crash flag system
@@ -255,7 +258,7 @@ GameOptimizerPro/
     ├── tab_bios.py           ← BIOS guide with live detection
     ├── tune_history_view.py  ← Tune history (a view of the GPU tuner)
     ├── update_flow.py        ← Update check / question (start-up + settings)
-    ├── tab_diagnose.py       ← Health report + remnant scan + interrupts
+    ├── tab_diagnose.py       ← Health report + remnant scan + interrupts + NVIDIA check
     ├── tab_settings.py       ← Autostart, setup checker, about
     ├── live_graph.py         ← Rolling voltage/clock/temp graph
     ├── startup_manager.py    ← Startup manager page

@@ -12,7 +12,7 @@ from typing import Optional
 
 import customtkinter as ctk
 
-from core                import game_profiles, tweak_fit, user_presets
+from core                import game_profiles, nv_driver, tweak_fit, user_presets
 from core.export_import  import ExportImport
 from core.hardware       import HardwareInfo
 from core.i18n           import current_lang
@@ -1564,7 +1564,8 @@ class OptimizerTab(Page):
         applied = [t for t in ALL_TWEAKS if self.runner.is_applied(t.id) and t.revert_cmd]
         retired = self.runner.retired_applied()     # tweaks a newer version took out: clean up what they left
         games = game_profiles.list_profiles()
-        if not applied and not games and not retired:
+        nvidia = nv_driver.changed()                # set in Diagnose → NVIDIA
+        if not applied and not games and not retired and not nvidia:
             messagebox.showinfo(tr("Nichts", "Nothing"), tr("Keine aktiven Tweaks mit Revert-Befehl.", "No active tweaks with a revert command."))
             return
         msg = tr(f"{len(applied)} Tweak(s) zurücksetzen?", f"Revert {len(applied)} tweak(s)?")
@@ -1574,6 +1575,9 @@ class OptimizerTab(Page):
         if games:
             msg += tr(f"\n\nDazu werden {len(games)} Spiel-Profil(e) entfernt.",
                       f"\n\n{len(games)} game profile(s) are removed as well.")
+        if nvidia:
+            msg += tr(f"\n\nDazu kommen {nvidia} Einstellung(en) des NVIDIA-Treibers auf ihren Stand von vorher.",
+                      f"\n\n{nvidia} NVIDIA driver setting(s) go back to what they were as well.")
         if not messagebox.askyesno(tr("Zurücksetzen", "Revert"), msg):
             return
         def _run():
@@ -1591,6 +1595,9 @@ class OptimizerTab(Page):
                     self.log.append(tr(f"  ↩ Spiel-Profil {g.exe}: OK", f"  ↩ Game profile {g.exe}: OK"), "success")
                 except game_profiles.GameProfileError as e:
                     self.log.append(tr(f"  ↩ Spiel-Profil {g.exe}: {e}", f"  ↩ Game profile {g.exe}: {e}"), "error")
+            if nvidia:
+                ok, out = nv_driver.undo()
+                self.log.append(f"  ↩ {tr('NVIDIA-Treiber', 'NVIDIA driver')}: {out}", "success" if ok else "error")
             self.log.append(tr("Revert abgeschlossen.", "Revert finished."), "success")
             # the boxes stayed ticked: the next "Apply selected" applied everything again
             self.after(0, lambda: self._untick(done))

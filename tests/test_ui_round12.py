@@ -876,8 +876,10 @@ def s_bios():
 
     d = w._tab_frames["diagnose"]
     d._show_view("health")
-    check(set(d._views) == {"health", "remn", "irq"} and d._views["health"].winfo_manager(),
-          "diagnose sub-pages (the FPS capture is gone; interrupts since round 30)")
+    from core import nv_driver                  # round 56: + "nv", only with an NVIDIA driver
+    check(set(d._views) == {"health", "remn", "irq"} | ({"nv"} if nv_driver.available() else set())
+          and d._views["health"].winfo_manager(),
+          "diagnose sub-pages (the FPS capture is gone; interrupts since round 30, NVIDIA since 56)")
 
 @step(300)
 def s_pages():

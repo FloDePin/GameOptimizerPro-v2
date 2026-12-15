@@ -488,7 +488,9 @@ gone = [m for m in ("core.game_monitor", "core.cpu_pinning", "core.cpu_topology"
                     "ui.tab_games", "core.update_checker") if importlib.util.find_spec(m) is not None]
 check(not gone, f"modules removed: {gone or 'all'}")
 src_diag = open(os.path.join(ROOT, "ui", "tab_diagnose.py"), encoding="utf-8").read()
-check("PresentMon" not in src_diag and "fps" not in src_diag.lower(), "Diagnose: no FPS capture any more")
+# round 56: the NVIDIA check speaks of the "FPS limit" — what must not come back is the capture
+check(not any(w in src_diag.lower() for w in ("presentmon", "fps_capture", "frametime", "capframex")),
+      "Diagnose: no FPS capture any more")
 import GameOptimizerPro as GOP
 app_obj = object.__new__(GOP.GameOptimizerApp)
 acts = []

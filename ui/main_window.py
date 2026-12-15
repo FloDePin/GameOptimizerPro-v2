@@ -402,7 +402,7 @@ class GameOptimizerWindow(ctk.CTk):
 
     def _make_dashboard(self, parent):
         from ui.tab_dashboard import DashboardTab
-        return DashboardTab(parent, self.hw, self.monitor)
+        return DashboardTab(parent, self.hw, self.monitor, open_nv=self._open_nvidia)
 
     def _make_optimizer(self, parent):
         from ui.tab_optimizer import OptimizerTab
@@ -427,7 +427,18 @@ class GameOptimizerWindow(ctk.CTk):
 
     def _make_diagnose(self, parent):
         from ui.tab_diagnose import DiagnoseTab
-        return DiagnoseTab(parent)
+        return DiagnoseTab(parent, busy=self._gpu_load_running)
+
+    def _open_nvidia(self):
+        self._show_tab("diagnose")
+        page = self._tab_frames.get("diagnose")
+        if page is not None:
+            page.show_nvidia()
+
+    def _gpu_load_running(self) -> bool:
+        """A tune, a stress test or a benchmark of the app — not the moment to change the driver's settings."""
+        from core import gpu_watchdog
+        return bool(self.tuner.is_running or gpu_watchdog.own_load_active())
 
     def _make_startup(self, parent):
         from ui.startup_manager import StartupManagerPage

@@ -4,7 +4,7 @@ All notable changes to GameOptimizerPro, newest first. The round-by-round logs a
 
 ---
 
-## [2.1] — 2026-10-19, updated 2026-12-13
+## [2.1] — 2026-10-19, updated 2026-12-15
 
 Everything since 2.0 in one release. The in-app updater still counts internal builds; releases are
 named by version only.
@@ -26,11 +26,15 @@ named by version only.
   adapter tweaks, an interrupt view, the BIOS guide for 16 platforms.
 - **App** — new interface with a sidebar, English throughout (German included), no console window,
   updates from GitHub, tray, stress tests (FurMark 1/2, 3DMark, hardness test).
-- 2405 checks in 58 suites, all green.
+- 2482 checks in 59 suites, all green.
 
 <details>
-<summary><b>Updates since the release</b> — 2026-10-22 to 2026-12-13, newest first, one point each</summary>
+<summary><b>Updates since the release</b> — 2026-10-22 to 2026-12-15, newest first, one point each</summary>
 
+- **Update 2026-12-15** — an NVIDIA check (Diagnose → NVIDIA, one line in the dashboard): do G-Sync, V-Sync and the frame
+  rate limit in the driver fit the monitor's refresh rate? One button sets them to fit through NVIDIA's public
+  interface (NVAPI), another one puts the values from before back. No FPS gain, a picture without tearing. It also
+  names the programs whose own driver profile says something else.
 - **Update 2026-12-13, second** — the values from before are on disk *before* a tweak changes anything: can't they be
   saved, nothing is changed, and an app that ends in the middle still knows the way back; a game profile Windows
   does not let go stays in the list and says why; the autostart runs without administrator rights unless you choose

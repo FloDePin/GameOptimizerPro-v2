@@ -28,7 +28,7 @@
 | 🛠 **109 Windows-Tweaks** | Mit Live-Prüfung (● aktiv · ◑ angewendet · ○ inaktiv), Presets von *Minimal* bis *Hard*, Registry-Backup vor jeder Änderung, *Zurücksetzen* für einen einzelnen Tweak oder alle — deine vorherigen Einstellungen kommen zurück. Dazu die Seite **Apps**: Store-Apps gezielt entfernen, Launcher, Spiel-Laufzeiten und Werkzeuge per winget installieren. |
 | 🎯 **Spiel-Profile** | Pro Spiel-`.exe`: höhere CPU- und Datenträger-Priorität, auf Wunsch ohne Vollbildoptimierungen — Windows setzt das bei jedem Start selbst, ohne Hintergrundprozess. Läuft das Spiel, zeigt der Status, welche Priorität es wirklich bekommen hat. |
 | 🖥 **BIOS-Guide** | 16 Plattformen (ab Intel 8. Gen / Ryzen 1000) mit Menüpfaden für ASUS, MSI, Gigabyte und ASRock; Live-Status nur dort, wo Windows ihn wirklich kennt. |
-| 🩺 **Stresstest & Diagnose** | Ein Härtetest wie Spielen mit Aufnahme / Stream (3D, NVENC-Encoder, Rechnen und Speicher gleichzeitig), interner Stresstest, FurMark 1/2 und 3DMark mit Aufzeichnung, Gesundheitsbericht der letzten 30 Tage (inkl. Secure Boot, TPM, Speicherintegrität und BitLocker), Interrupt-Ansicht (MSI oder Leitungs-Interrupt je Gerät), Dienste- und Autostart-Manager, Bereinigung, Dashboard. |
+| 🩺 **Stresstest & Diagnose** | Ein Härtetest wie Spielen mit Aufnahme / Stream (3D, NVENC-Encoder, Rechnen und Speicher gleichzeitig), interner Stresstest, FurMark 1/2 und 3DMark mit Aufzeichnung, Gesundheitsbericht der letzten 30 Tage (inkl. Secure Boot, TPM, Speicherintegrität und BitLocker), Interrupt-Ansicht (MSI oder Leitungs-Interrupt je Gerät), ein NVIDIA-Check (passen G-Sync, V-Sync und FPS-Limit im Treiber zum Monitor?), Dienste- und Autostart-Manager, Bereinigung, Dashboard. |
 
 <p align="center"><img src="docs/img/gpu-tuner.png" alt="GPU-Tuner: Rundum-Modus mit Ziel und Parametern" width="49%"> <img src="docs/img/optimizer.png" alt="Optimierer-Presets von Minimal bis Hard" width="49%"></p>
 
@@ -94,7 +94,7 @@ Tweaks, BIOS-Guide, Stresstests und Diagnose laufen überall; der GPU-Tuner brau
 </details>
 <details><summary>Ärger mit Anti-Cheat?</summary>
 
-Die App greift nie in Dateien oder Speicher eines Spiels ein; sie ändert nur Windows- und Afterburner-Einstellungen. Ein Spiel-Profil sagt Windows nur, mit welcher Priorität das Spiel startet — manche Anti-Cheat-Systeme setzen sie zurück, das zeigt der Status in der App.
+Die App greift nie in Dateien oder Speicher eines Spiels ein; sie ändert nur Windows- und Afterburner-Einstellungen — und, wenn du im NVIDIA-Check den Knopf drückst, die globalen Treibereinstellungen, die auch in der NVIDIA App stehen. Ein Spiel-Profil sagt Windows nur, mit welcher Priorität das Spiel startet — manche Anti-Cheat-Systeme setzen sie zurück, das zeigt der Status in der App.
 </details>
 
 ## Voraussetzungen
@@ -105,7 +105,7 @@ Windows 10 / 11 · Python 3.11+ (der Launcher bietet Python 3.14 an) · Admin-Re
 
 - 📖 [Alle Funktionen im Detail](docs/FEATURES.de.md) — samt Projektstruktur
 - 📜 [Changelog](CHANGELOG.md) (Englisch)
-- 🧪 2405 automatische Prüfungen in 58 Test-Suiten (`python tests\run_all_tests.py`), vor jedem Push
+- 🧪 2482 automatische Prüfungen in 59 Test-Suiten (`python tests\run_all_tests.py`), vor jedem Push
 - 🤝 Pull Requests sind willkommen — bei größeren Änderungen bitte zuerst ein Issue öffnen.
 
 <div align="center">

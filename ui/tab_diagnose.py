@@ -4,6 +4,8 @@ Measure, don't guess:
   • Health Report    — 30 days of what Windows already recorded (read-only)
   • Remnant Scan     — leftovers of other tweak tools (read-only)
   • Interrupts       — MSI or line interrupt per PCI device, priority, cores (read-only)
+  • NVIDIA           — do G-Sync, V-Sync and the frame rate limit in the driver fit the monitor?
+                       Read-only until the user presses "Set to fit"; only shown with an NVIDIA driver
 
 Threading: worker threads write results straight into the thread-safe LogView
 (queue-backed). All other widget updates go through a main-thread pump queue —
@@ -13,27 +15,33 @@ never after() from a worker (raises RuntimeError on Python 3.14).
 import queue
 import threading
 import tkinter as tk
+from tkinter import messagebox
 
 import customtkinter as ctk
 
-from core import health_report, interrupts, remnant_detector
+from core import display_info, health_report, interrupts, nv_driver, remnant_detector
 from ui.components import LogView, Page, Table, WrapLabel, button
 from ui.theme import (ACC, AMBER, APP_BG, BORDER, CARD_BG, CARD_BG2, DIM, F_MONO, F_S, GREEN,
-                      INPUT_BG, TEXT2, ctk_font, icon_image, mix, on_color, tr)
+                      F_BB, INPUT_BG, TEXT, TEXT2, ctk_font, icon_image, mix, on_color, tr)
 
 HEALTH_COLOR = GREEN
 REMN_COLOR   = AMBER
 IRQ_COLOR    = ACC
+NV_COLOR     = GREEN
 
 
 class DiagnoseTab(Page):
-    def __init__(self, parent, **kw):
+    def __init__(self, parent, busy=None, **kw):
         super().__init__(parent, "Diagnose",
-                         tr("Messen statt raten: Windows-Fehlerprotokoll, Reste anderer Tweak-Tools "
-                            "und Interrupts — alles nur lesend",
-                            "Measure, don't guess: the Windows error log, leftovers of other tweak "
-                            "tools and interrupts — all read-only"),
+                         tr("Messen statt raten: Windows-Fehlerprotokoll, Reste anderer Tweak-Tools, "
+                            "Interrupts und NVIDIA-Treiber — geändert wird nur auf Knopfdruck",
+                            "Measure, don't guess: the Windows error log, leftovers of other tweak tools, "
+                            "interrupts and the NVIDIA driver — nothing changes unless you press a button"),
                          color=ACC, scroll=False, **kw)
+        self._busy = busy or (lambda: False)     # a GPU test of the app is running
+        self._nv = nv_driver.available()
+        self._nv_rep = None
+        self._nv_run = 0                         # only the newest reading writes into the log
         self._ui_q: queue.Queue = queue.Queue()
         self._build()
         self._pump_id = self.after(150, self._pump)
@@ -70,6 +78,10 @@ class DiagnoseTab(Page):
         bar = tk.Frame(self.body, bg=APP_BG)
         bar.pack(fill="x", pady=(0, 10))
         self._view_keys = {"Health-Report": "health", "Remnant-Scan": "remn", "Interrupts": "irq"}
+        views = [("health", self._build_health), ("remn", self._build_remnants), ("irq", self._build_irq)]
+        if self._nv:
+            self._view_keys["NVIDIA"] = "nv"
+            views.append(("nv", self._build_nv))
         self.seg = ctk.CTkSegmentedButton(bar, values=list(self._view_keys), height=32,
                                           font=ctk_font(12), selected_color=mix(CARD_BG2, ACC, 0.45),
                                           selected_hover_color=mix(CARD_BG2, ACC, 0.6),
@@ -78,8 +90,7 @@ class DiagnoseTab(Page):
         holder = tk.Frame(self.body, bg=APP_BG)
         holder.pack(fill="both", expand=True)
         self._views = {}
-        for key, builder in (("health", self._build_health), ("remn", self._build_remnants),
-                             ("irq", self._build_irq)):
+        for key, builder in views:
             card = ctk.CTkFrame(holder, fg_color=CARD_BG, corner_radius=12, border_width=1,
                                 border_color=BORDER)
             inner = tk.Frame(card, bg=CARD_BG)
@@ -94,6 +105,14 @@ class DiagnoseTab(Page):
                 f.pack_forget()
         self._views[key].pack(fill="both", expand=True)
         self.seg.set(next(lbl for lbl, k in self._view_keys.items() if k == key))
+        if key == "nv" and self._nv_rep is None:
+            self._run_nv()
+
+    def show_nvidia(self):
+        """From the dashboard: the NVIDIA view, freshly read."""
+        if self._nv:
+            self._nv_rep = None
+            self._show_view("nv")
 
     @staticmethod
     def _head(p, title, color, text):
@@ -245,4 +264,128 @@ class DiagnoseTab(Page):
                 if not said:
                     self.irq_log.append(tr("✓ Nichts Auffälliges.", "✓ Nothing unusual."), "success")
             self._on_main(show)
+        threading.Thread(target=work, daemon=True).start()
+
+    # ── NVIDIA driver ───────────────────────────────────────────────────────────
+    def _build_nv(self, p):
+        self._head(p, tr("NVIDIA-Treiber — passt er zum Monitor?", "NVIDIA driver — does it fit the monitor?"),
+                   NV_COLOR, tr(
+            "Vergleicht G-Sync, V-Sync und FPS-Limit im Treiber mit der Bildwiederholrate des Hauptmonitors. Es sind "
+            "dieselben Werte wie in der NVIDIA App. Bringt keine FPS: Es geht um ein Bild ohne Risse und um weniger "
+            "Verzögerung.",
+            "Compares G-Sync, V-Sync and the frame rate limit in the driver with the main monitor's refresh rate. They "
+            "are the same values as in the NVIDIA app. No FPS gain: it is about a picture without tearing and less "
+            "delay."))
+        bar = tk.Frame(p, bg=CARD_BG)
+        bar.pack(fill="x")
+        self.btn_nv = button(bar, tr("Neu prüfen", "Check again"), self._run_nv, kind="primary", color=NV_COLOR,
+                             height=32, image=icon_image("search", on_color(NV_COLOR), 14), compound="left")
+        self.btn_nv.pack(side="left")
+        self.btn_nv_set = button(bar, tr("Passend einstellen", "Set to fit"), self._nv_set, height=32)
+        self.btn_nv_set.pack(side="left", padx=(8, 0))
+        self.btn_nv_undo = button(bar, tr("Zurücksetzen", "Put back"), self._nv_undo, height=32)
+        self.btn_nv_undo.pack(side="left", padx=(8, 0))
+        self.lbl_nv = tk.Label(bar, text="", font=F_MONO, fg=DIM, bg=CARD_BG, anchor="w")
+        self.lbl_nv.pack(side="left", padx=12)
+        self._nv_rows = tk.Frame(p, bg=CARD_BG)
+        self._nv_rows.pack(fill="x", pady=(12, 0))
+        self.nv_log = self._logbox(p, height=5)
+        self._nv_buttons(False)
+
+    def _nv_buttons(self, on: bool):
+        rep = self._nv_rep
+        self.btn_nv.configure(state="normal" if on else "disabled")
+        self.btn_nv_set.configure(state="normal" if on and rep and rep.changes else "disabled")
+        self.btn_nv_undo.configure(state="normal" if on and rep and rep.can_undo else "disabled")
+
+    def _run_nv(self, then: str = "", level: str = "info"):
+        """Read and show; then = the result of a change, for the log."""
+        self._nv_buttons(False)
+        self.lbl_nv.configure(text=tr("Lese Treiber …", "Reading the driver …"), fg=DIM)
+        self.nv_log.clear()
+        if then:
+            self.nv_log.append(then, level)
+        self._nv_run += 1
+        run = self._nv_run
+
+        def work():
+            shown = display_info.displays()             # the main monitor comes first
+            if not shown:
+                rep = nv_driver.Report(error=tr("Kein Monitor erkannt.", "No monitor found."))
+            else:
+                rep = nv_driver.check(shown[0].device, shown[0].current_hz)
+            self._on_main(lambda: self._show_nv(rep))
+            if not rep.ok:
+                return
+            full = nv_driver.check(shown[0].device, shown[0].current_hz, programs=True)      # a few seconds
+            if run != self._nv_run:
+                return
+            if full.programs:
+                self.nv_log.append(tr("Programme mit eigenen Werten (dort gilt nicht die globale Einstellung):",
+                                      "Programs with values of their own (the global setting doesn't count there):"), "header")
+                for name, text in full.programs:
+                    self.nv_log.append(f"  {name}: {text}", "info")
+            else:
+                self.nv_log.append(tr("Kein Programm hat eigene Werte: Überall gilt die globale Einstellung.",
+                                      "No program has values of its own: the global setting counts everywhere."), "info")
+        threading.Thread(target=work, daemon=True).start()
+
+    def _show_nv(self, rep):
+        self._nv_rep = rep
+        for w in self._nv_rows.winfo_children():
+            w.destroy()
+        colors = {nv_driver.OK: GREEN, nv_driver.HINT: AMBER, nv_driver.INFO: DIM}
+        for ln in rep.lines:
+            row = tk.Frame(self._nv_rows, bg=CARD_BG)
+            row.pack(fill="x", pady=2)
+            tk.Label(row, text={"ok": "✓", "hint": "⚠"}.get(ln.level, "•"), font=F_BB, fg=colors[ln.level], bg=CARD_BG,
+                     width=2).pack(side="left", anchor="n")
+            tk.Label(row, text=ln.label, font=F_BB, fg=TEXT, bg=CARD_BG, width=28, anchor="nw").pack(side="left", anchor="n")
+            WrapLabel(row, text=ln.value + (f" — {ln.note}" if ln.note else ""), font=F_S,
+                      fg=AMBER if ln.level == nv_driver.HINT else TEXT2, bg=CARD_BG).pack(side="left", fill="x", expand=True)
+        if not rep.ok:
+            self.lbl_nv.configure(text=f"✗ {rep.error}", fg=AMBER)
+        elif rep.hints:
+            n = len(rep.hints)
+            self.lbl_nv.configure(text=tr(f"{n} Hinweis{'e' if n > 1 else ''} bei {rep.hz} Hz", f"{n} hint{'s' if n > 1 else ''} at {rep.hz} Hz"), fg=AMBER)
+        elif rep.gsync == "on":
+            self.lbl_nv.configure(text=tr(f"✓ passt zu {rep.hz} Hz", f"✓ fits {rep.hz} Hz"), fg=GREEN)
+        else:
+            self.lbl_nv.configure(text=tr("nichts einzustellen", "nothing to set up"), fg=DIM)
+        self._nv_buttons(True)
+
+    def _nv_blocked(self) -> bool:
+        if not self._busy():
+            return False
+        messagebox.showinfo("NVIDIA", tr("Gerade läuft ein GPU-Test der App. Danach noch einmal.",
+                                         "A GPU test of the app is running. Try again afterwards."), parent=self)
+        return True
+
+    def _nv_set(self):
+        rep = self._nv_rep
+        if not rep or not rep.changes or self._nv_blocked():
+            return
+        if not messagebox.askyesno(tr("Passend einstellen", "Set to fit"), tr(
+                "In den globalen Einstellungen des NVIDIA-Treibers ändern?\n\n", "Change the NVIDIA driver's global settings?\n\n")
+                + "\n".join(f"  • {c.text}" for c in rep.changes) + tr(
+                "\n\nDie Werte von vorher werden gemerkt, „Zurücksetzen“ holt sie wieder. V-Sync in den Spielen bleibt aus.",
+                "\n\nThe values from before are noted, \"Put back\" brings them back. V-Sync in the games stays off."),
+                parent=self):
+            return
+        self._nv_change(lambda: nv_driver.apply(rep.changes))
+
+    def _nv_undo(self):
+        if self._nv_blocked():
+            return
+        self._nv_change(nv_driver.undo)
+
+    def _nv_change(self, change):
+        self._nv_buttons(False)
+
+        def work():
+            try:
+                ok, msg = change()
+            except Exception as e:
+                ok, msg = False, str(e)
+            self._on_main(lambda: self._run_nv(msg, "success" if ok else "error"))
         threading.Thread(target=work, daemon=True).start()

@@ -1,6 +1,6 @@
 {
-  "build": 63,
-  "date": "2026-12-13",
-  "notes": "Vorherige Werte werden gesichert, bevor ein Tweak etwas ändert — klappt das nicht, bleibt alles, wie es ist. Der Autostart läuft ohne Administratorrechte, außer du wählst sie. Ein Spielprofil, das Windows nicht löschen lässt, wird gemeldet. Prefetch/SysMain ist in keinem Preset mehr.",
-  "notes_en": "Earlier values are saved before a tweak changes anything — if that fails, everything stays as it is. The autostart runs without administrator rights unless you choose them. A game profile Windows won't remove is reported. Prefetch/SysMain is in no preset any more."
+  "build": 64,
+  "date": "2026-12-15",
+  "notes": "Neu: der NVIDIA-Check (Diagnose → NVIDIA, dazu eine Zeile im Dashboard). Er zeigt, ob G-Sync, V-Sync und FPS-Limit im Treiber zum Monitor passen, stellt sie auf Knopfdruck passend ein und holt die Werte von vorher wieder. Bringt keine FPS, aber ein Bild ohne Risse.",
+  "notes_en": "New: the NVIDIA check (Diagnose → NVIDIA, plus one line in the dashboard). It shows whether G-Sync, V-Sync and the frame rate limit in the driver fit the monitor, sets them to fit at the press of a button and brings the values from before back. No FPS gain, but a picture without tearing."
 }

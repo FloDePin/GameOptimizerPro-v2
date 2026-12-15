@@ -69,6 +69,7 @@ Alles, was die App macht, im Detail. Zitierte Ergebnisse aus Live-Läufen stamme
 - **CPU- / RAM- / Disk-Auslastung** als Tiles neben den GPU-Werten (via psutil)
 - **Optimierungs-Score** — Anteil der *sicheren*, auf diesem PC anwendbaren Tweaks, die laut Systemprüfung gerade wirklich aktiv sind (moderate/riskante zählen nicht — der Score verleitet nie zu riskanten Eingriffen)
 - **Monitor-Berater** — warnt, wenn ein Bildschirm unter der höchsten Bildwiederholrate läuft, die sein Treiber bei der aktuellen Auflösung anbietet (z. B. 50 statt 60 Hz, 60 statt 144/165 Hz)
+- **NVIDIA-Treiber-Zeile** — zeigt auf einen Blick, ob G-Sync, V-Sync und FPS-Limit im Treiber zum Hauptmonitor passen; *Details* öffnet den NVIDIA-Check. Nur mit NVIDIA-Treiber, nur lesend
 - **Netzwerk-Latenz-Test** — Ein-Klick-Ping zu Gateway + Cloudflare & Google mit Ø/min/max-Latenz, Jitter, Paketverlust
 
 ### 🧹 System Cleaner & Sicherheit
@@ -121,6 +122,7 @@ Alles, was die App macht, im Detail. Zitierte Ergebnisse aus Live-Läufen stamme
 - **Health Report** — read-only-Übersicht dessen, was Windows in den letzten 30 Tagen schon protokolliert hat: WHEA-Hardwarefehler, Bluescreens, unerwartete Neustarts, GPU-Treiber-Timeouts (TDR), Datenträgerfehler, App-Abstürze — mit Schweregrad und letztem Auftreten; dazu, ob Secure Boot, TPM 2.0 und die Secure-Boot-Zertifikate von 2023 da sind (die ersten beiden verlangen viele Anti-Cheat-Systeme), ob Speicherintegrität und BitLocker an sind (BitLocker an: vor BIOS-Änderungen den Wiederherstellungsschlüssel sichern) und, bei Ryzen-CPUs mit zwei Chiplets, was AMDs Kern-Parken noch fehlt
 - **Remnant-Scan** — read-only-Erkennung von Resten *anderer* Tweak-Tools (WinRing0-/inpout-Treiber, ISLC, TimerResolution-Autostarts, Fremd-Energiepläne, Razer Cortex). Meldet nur — entfernt nichts
 - **Interrupts** — je PCI-Gerät: MSI oder der alte Leitungs-Interrupt (gelesen aus dem, was Windows wirklich zugeteilt hat, nicht nur aus dem Registry-Wert), Zahl der Meldungen, Interrupt-Priorität und Kern-Zuordnung, geteilte Leitungs-Interrupts — mit Hinweis, wo es zählt (eine GPU ohne MSI verweist auf den MSI-Tweak; ein Treiber, der MSI absichtlich abschaltet, bleibt in Ruhe). Nur lesend
+- **NVIDIA-Check** — vergleicht G-Sync, V-Sync und FPS-Limit im Treiber mit der Bildwiederholrate des Hauptmonitors. Mit G-Sync gehört V-Sync im Treiber auf „an“ und das Limit mindestens 3 FPS unter die Bildwiederholrate (gemessen von Blur Busters, *G-SYNC 101*); darüber verlässt ein Spiel den Bereich von G-Sync: Bildrisse oder Wartezeit. *Passend einstellen* schreibt genau das, was es auflistet (dazu die niedrige Latenz), über **NVAPI**, NVIDIAs öffentliche Schnittstelle — dieselben Werte wie in der NVIDIA App —, liest sie zurück und nimmt alles zurück, wenn einer nicht ankam; *Zurücksetzen* holt die Werte von vorher wieder, außer einem, den du seither geändert hast. Ein eigenes niedrigeres Limit bleibt, Monitore ohne G-Sync bekommen keinen Rat, und mehr FPS verspricht es nicht. Außerdem zu sehen: global eingestellte Maximalleistung (kostet auf dem Desktop Strom) und die Programme, deren eigenes Profil abweicht
 
 ### 📊 Profil-Vergleich
 - Vergleicht bis zu **4 gespeicherte GPU-Profile nebeneinander** danach, was sie **gegenüber Standard im selben Benchmark** bringen: eine **Standard-Spalte** als Punkt 0, Leistung (Punkte ggü. Standard) und Effizienz (Punkte pro Watt ggü. Standard) mit ▲ / ▼ / ≈ (innerhalb des Messrauschens von ±0,7 %), dazu die FurMark-Punkte selbst, Leistungsaufnahme, Speicher und Modus; ★ markiert das beste der gewählten Profile, und der **beste Allrounder** ist das, das gegenüber Standard keine Leistung verliert und dabei am sparsamsten ist (eine einfache Summe würde einen tiefen, spürbar langsameren Undervolt vorn sehen); *In beidem besser* nennt ein Profil, das ein anderes bei Leistung und Effizienz zugleich schlägt, und die Zeile Stabilitätstests sagt, ob ein Profil den **Härtetest** bestanden hat (Profile von vor seiner Zeit sagen das auch); **Volllast ggü. Standard** — jeder Tune endet mit der Rechenlast am Power-Limit (wie 3DMark und schwere Spiele; FurMark 2 in 1080p bleibt darunter), mit dem Profil und bei Standard; dazu die Ergebnisse des 3DMark-Vergleichs
@@ -212,6 +214,7 @@ GameOptimizerPro/
 │   ├── nvenc.py              ← NVIDIA-Video-Encoder über die nvEncodeAPI64.dll des Treibers (ctypes)
 │   ├── gpu_flight.py         ← Flugschreiber + Live-Ereignisprüfung (solange die App läuft)
 │   ├── interrupts.py         ← Interrupt-Ansicht: MSI / Leitung je PCI-Gerät (nur lesend)
+│   ├── nv_driver.py          ← NVIDIA-Check: G-Sync / V-Sync / FPS-Limit über NVAPI (ctypes), mit Weg zurück
 │   ├── game_profiles.py      ← Spiel-Profile: CPU-/Datenträger-Priorität je .exe, Vollbild-Flag
 │   ├── remnant_detector.py   ← Erkennung von Tweak-Tool-Resten
 │   ├── crash_recovery.py     ← TDR-Erkennung, Crash-Flag-System
@@ -248,7 +251,7 @@ GameOptimizerPro/
     ├── tab_bios.py           ← BIOS-Guide mit Live-Erkennung
     ├── tune_history_view.py  ← Tune-Verlauf (Ansicht im GPU-Tuner)
     ├── update_flow.py        ← Update-Prüfung / -Frage (Start + Einstellungen)
-    ├── tab_diagnose.py       ← Health-Report + Remnant-Scan + Interrupts
+    ├── tab_diagnose.py       ← Health-Report + Remnant-Scan + Interrupts + NVIDIA-Check
     ├── tab_settings.py       ← Autostart, Setup-Checker, Über
     ├── live_graph.py         ← Rollierendes Spannungs-/Takt-/Temperatur-Diagramm
     ├── startup_manager.py    ← Autostart-Manager (Seite)

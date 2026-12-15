@@ -18,13 +18,14 @@ VOLT = VIOLET
 
 
 class DashboardTab(Page):
-    def __init__(self, parent, hw: HardwareInfo, monitor, **kw):
+    def __init__(self, parent, hw: HardwareInfo, monitor, open_nv=None, **kw):
         super().__init__(parent, "Dashboard",
                          tr("Systemübersicht, Optimierungs-Score und Live-Werte",
                             "System overview, optimisation score and live values"),
                          color=RED, **kw)
         self.hw = hw
         self.monitor = monitor
+        self._open_nv = open_nv               # leads to Diagnose → NVIDIA
         self._running = True
         self._visible = True
         self._build()
@@ -92,6 +93,8 @@ class DashboardTab(Page):
                   font=F_XS, fg=DIM, bg=CARD_BG).pack(fill="x", pady=(0, 8))
         self._mon_rows = tk.Frame(sc.body, bg=CARD_BG)
         self._mon_rows.pack(fill="x")
+        self._nv_row = tk.Frame(sc.body, bg=CARD_BG)      # filled only with an NVIDIA driver
+        self._nv_row.pack(fill="x")
 
         # Live GPU telemetry
         gpu = Card(b, tr("Live-GPU-Werte", "Live GPU telemetry"), accent=CYAN)
@@ -229,6 +232,36 @@ class DashboardTab(Page):
                      fg=TEXT, bg=CARD_BG, width=17, anchor="nw").pack(side="left", anchor="n")
             WrapLabel(row, text=d.advice(), font=F_S, fg=AMBER if d.below_max else TEXT2,
                       bg=CARD_BG).pack(side="left", fill="x", expand=True)
+        if shown:                         # sorted: the main monitor comes first
+            self.after(900, self._refresh_nv, shown[0].device, shown[0].current_hz)
+
+    def _refresh_nv(self, device: str, hz: int):
+        """Do G-Sync, V-Sync and the frame rate limit in the NVIDIA driver fit the main monitor? (read-only)"""
+        def work():
+            try:
+                from core import nv_driver
+                if not nv_driver.available():
+                    return
+                level, text = nv_driver.short(nv_driver.check(device, hz))
+                self.after(0, lambda: self._show_nv(level, text))
+            except Exception:
+                pass
+        threading.Thread(target=work, daemon=True).start()
+
+    def _show_nv(self, level: str, text: str):
+        for w in self._nv_row.winfo_children():
+            w.destroy()
+        row = tk.Frame(self._nv_row, bg=CARD_BG)
+        row.pack(fill="x", pady=2)
+        hint = level == "hint"
+        icon_label(row, "gpu", AMBER if hint else GREEN if level == "ok" else DIM, 11,
+                   bg=CARD_BG).pack(side="left", padx=(0, 8), anchor="n")
+        tk.Label(row, text=tr("NVIDIA-Treiber", "NVIDIA driver"), font=F_BB, fg=TEXT, bg=CARD_BG, width=17,
+                 anchor="nw").pack(side="left", anchor="n")
+        if self._open_nv:
+            button(row, "Details", self._open_nv, height=24).pack(side="right", padx=(8, 0), anchor="n")
+        self.lbl_nv = WrapLabel(row, text=text, font=F_S, fg=AMBER if hint else TEXT2, bg=CARD_BG)
+        self.lbl_nv.pack(side="left", fill="x", expand=True)
 
     # ── Network ───────────────────────────────────────────────────────────────
 
